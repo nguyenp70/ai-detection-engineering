@@ -1,0 +1,20 @@
+# Synthetic events for rules/proc_creation_wmic_process_create.yml
+match:
+  - Image: 'C:\Windows\System32\wbem\WMIC.exe'
+    OriginalFileName: 'wmic.exe'
+    CommandLine: 'wmic process call create "cmd.exe /c whoami > C:\Windows\Temp\o.txt"'
+  - # Remote execution against a documentation-range IP.
+    Image: 'C:\Windows\System32\wbem\WMIC.exe'
+    OriginalFileName: 'wmic.exe'
+    CommandLine: 'wmic /node:192.0.2.15 /user:LAB\svc_admin Process Call Create "powershell -nop -c Get-Date"'
+  - # WMI class path instead of the "process" alias.
+    Image: 'C:\Windows\System32\wbem\WMIC.exe'
+    OriginalFileName: 'wmic.exe'
+    CommandLine: 'wmic path win32_process call create "C:\Users\Public\a.exe"'
+no_match:
+  - Image: 'C:\Windows\System32\wbem\WMIC.exe'
+    OriginalFileName: 'wmic.exe'
+    CommandLine: 'wmic process list brief'
+  - Image: 'C:\Windows\System32\wbem\WMIC.exe'
+    OriginalFileName: 'wmic.exe'
+    CommandLine: 'wmic os get caption,version'

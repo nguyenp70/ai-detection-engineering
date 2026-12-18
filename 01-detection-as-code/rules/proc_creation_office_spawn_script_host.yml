@@ -1,0 +1,62 @@
+title: Office Application Spawning a Shell or Script Host
+id: 95774bdf-d283-4ae1-a257-04e432373234
+status: experimental
+description: >
+  Detects an Office application starting a command shell, PowerShell, a script host or a
+  common proxy binary. This is the usual result of a malicious macro or embedded object in a
+  phishing attachment. Renamed copies of these binaries are caught by OriginalFileName. The
+  "Open with" dialog that Office starts for unknown file types (rundll32
+  shell32.dll,OpenAs_RunDLL) is excluded.
+references:
+  - https://attack.mitre.org/techniques/T1204/002/
+  - https://attack.mitre.org/techniques/T1566/001/
+author: Phillip Nguyen
+date: 2026-12-05
+tags:
+  - attack.execution
+  - attack.t1204.002
+  - attack.t1059
+  - attack.initial-access
+  - attack.t1566.001
+logsource:
+  category: process_creation
+  product: windows
+detection:
+  selection_parent:
+    ParentImage|endswith:
+      - '\winword.exe'
+      - '\excel.exe'
+      - '\powerpnt.exe'
+      - '\outlook.exe'
+      - '\msaccess.exe'
+      - '\mspub.exe'
+      - '\onenote.exe'
+  selection_child:
+    - Image|endswith:
+        - '\cmd.exe'
+        - '\powershell.exe'
+        - '\pwsh.exe'
+        - '\wscript.exe'
+        - '\cscript.exe'
+        - '\mshta.exe'
+        - '\rundll32.exe'
+        - '\regsvr32.exe'
+    # Catches renamed copies of the same binaries.
+    - OriginalFileName:
+        - 'Cmd.Exe'
+        - 'PowerShell.EXE'
+        - 'pwsh.dll'
+        - 'wscript.exe'
+        - 'cscript.exe'
+        - 'MSHTA.EXE'
+        - 'RUNDLL32.EXE'
+        - 'REGSVR32.EXE'
+  filter_open_with:
+    # The "Open with" dialog for an attachment with an unknown file type. Anchored at the start
+    # so another DLL call with this text appended does not match the filter.
+    Image|endswith: '\rundll32.exe'
+    CommandLine|re|i: '^"?([a-z]:\\windows\\(system32|syswow64)\\)?rundll32(\.exe)?"?\s+([a-z]:\\windows\\(system32|syswow64)\\)?shell32(\.dll)?,openas_rundll(\s|$)'
+  condition: all of selection_* and not filter_open_with
+falsepositives:
+  - Business macros or add-ins that shell out on purpose. Tune by document path or signed add-in.
+level: high

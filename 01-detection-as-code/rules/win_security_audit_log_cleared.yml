@@ -1,0 +1,26 @@
+title: Security Audit Log Cleared
+id: 05ce779c-df7d-42d8-a652-02610250f1a5
+status: experimental
+description: >
+  Detects event 1102, which Windows writes to the Security log when that log is cleared by any
+  method. It complements the wevtutil rule by catching clears done through the Event Viewer,
+  PowerShell or the API.
+references:
+  - https://attack.mitre.org/techniques/T1070/001/
+  - https://learn.microsoft.com/en-us/previous-versions/windows/it-pro/windows-10/security/threat-protection/auditing/event-1102
+author: Phillip Nguyen
+date: 2026-12-05
+tags:
+  - attack.defense-evasion
+  - attack.t1070.001
+logsource:
+  product: windows
+  service: security
+detection:
+  selection:
+    EventID: 1102
+    Provider_Name: 'Microsoft-Windows-Eventlog'
+  condition: selection
+falsepositives:
+  - Authorized log clearing during lab resets or retention changes.
+level: high

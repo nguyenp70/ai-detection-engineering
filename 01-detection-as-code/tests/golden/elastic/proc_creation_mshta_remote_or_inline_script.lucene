@@ -1,0 +1,1 @@
+winlog.channel:Microsoft\-Windows\-Sysmon\/Operational AND (event.code:1 AND ((process.executable:*\\mshta.exe OR process.pe.original_file_name:MSHTA.EXE) AND (process.command_line:(*http\:\/\/* OR *https\:\/\/* OR *vbscript\:* OR *javascript\:* OR *\\\\*))))

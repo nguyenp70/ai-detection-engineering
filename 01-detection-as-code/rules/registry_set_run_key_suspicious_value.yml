@@ -1,0 +1,50 @@
+title: Run Key Value Points to Suspicious Location or Interpreter
+id: dd7a92af-96bc-443e-afa0-e8eb8ad0db53
+status: experimental
+description: >
+  Detects a Run or RunOnce registry value that launches a script interpreter or a file in a
+  user-writable folder, including unexpanded environment variables such as %APPDATA% in
+  REG_EXPAND_SZ values. Run keys start programs at logon and are a common persistence method.
+references:
+  - https://attack.mitre.org/techniques/T1547/001/
+author: Phillip Nguyen
+date: 2026-12-05
+tags:
+  - attack.persistence
+  - attack.privilege-escalation
+  - attack.t1547.001
+logsource:
+  category: registry_set
+  product: windows
+detection:
+  selection_key:
+    # No \Software prefix, so the WOW6432Node view of the key is covered too.
+    TargetObject|contains:
+      - '\Microsoft\Windows\CurrentVersion\Run\'
+      - '\Microsoft\Windows\CurrentVersion\RunOnce\'
+  selection_value:
+    Details|contains:
+      - 'powershell'
+      - 'pwsh'
+      - 'cmd.exe'
+      - 'mshta'
+      - 'wscript'
+      - 'cscript'
+      - 'rundll32'
+      - 'regsvr32'
+      - '\AppData\'
+      - '\Temp\'
+      - '\Users\Public\'
+      - '\ProgramData\'
+      # REG_EXPAND_SZ values are logged unexpanded.
+      - '%appdata%'
+      - '%localappdata%'
+      - '%temp%'
+      - '%tmp%'
+      - '%public%'
+      - '%programdata%'
+  condition: all of selection_*
+falsepositives:
+  - Per-user installs of chat, music and meeting apps run from AppData. Expect this to be the noisiest part of the rule.
+  - Updaters and agents that install to ProgramData.
+level: medium

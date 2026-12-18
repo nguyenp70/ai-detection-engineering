@@ -1,0 +1,1 @@
+winlog.channel:Microsoft\-Windows\-Sysmon\/Operational AND (event.code:1 AND (((process.executable:(*\\net.exe OR *\\net1.exe)) OR (process.pe.original_file_name:(net.exe OR net1.exe))) AND (process.command_line:(*\ group\ * OR *\ localgroup\ *)) AND process.command_line:*\/ad*))

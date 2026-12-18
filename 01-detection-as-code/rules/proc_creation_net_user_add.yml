@@ -1,0 +1,35 @@
+title: Local or Domain Account Created via Net.exe
+id: ee7cfd46-bcf1-4686-b51f-8e4ade9d08ed
+status: experimental
+description: >
+  Detects net.exe or net1.exe creating a user account. Attackers add accounts to keep access
+  if their original foothold is removed.
+references:
+  - https://attack.mitre.org/techniques/T1136/001/
+  - https://attack.mitre.org/techniques/T1136/002/
+author: Phillip Nguyen
+date: 2026-12-05
+tags:
+  - attack.persistence
+  - attack.t1136.001
+  - attack.t1136.002
+logsource:
+  category: process_creation
+  product: windows
+detection:
+  selection_img:
+    - Image|endswith:
+        - '\net.exe'
+        - '\net1.exe'
+    - OriginalFileName:
+        - 'net.exe'
+        - 'net1.exe'
+  selection_cli:
+    CommandLine|contains|all:
+      - ' user '
+      # '/ad' also covers '/add'. net.exe accepts the abbreviated switch.
+      - '/ad'
+  condition: all of selection_*
+falsepositives:
+  - IT onboarding or provisioning scripts that create accounts with net.exe.
+level: medium

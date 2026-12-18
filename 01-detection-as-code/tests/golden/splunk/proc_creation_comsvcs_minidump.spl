@@ -1,0 +1,4 @@
+source="WinEventLog:Microsoft-Windows-Sysmon/Operational" EventCode=1
+| rex field=CommandLine "(?<CommandLineMatch>#[+-]?0*24([^0-9A-Za-z_]|$))"
+| eval CommandLineCondition=if(isnotnull(CommandLineMatch), "true", "false")
+| search (Image="*\\rundll32.exe" OR OriginalFileName="RUNDLL32.EXE") CommandLine="*comsvcs*" (CommandLine="*minidump*" OR CommandLineCondition="true")

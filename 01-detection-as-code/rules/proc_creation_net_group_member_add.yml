@@ -1,0 +1,44 @@
+title: Account Added to a Local or Domain Group via Net.exe
+id: 827163af-1b60-4107-b063-9331123d90a3
+status: experimental
+description: >
+  Detects net.exe or net1.exe adding an account to a local group (net localgroup) or a domain
+  group (net group), for example Administrators, Remote Desktop Users or Domain Admins.
+  Attackers do this to give an account they control more privileges or a second way back in.
+  Account creation is covered by the net_user_add rule, and group listing by the
+  net_domain_account_discovery rule.
+references:
+  - https://attack.mitre.org/techniques/T1098/
+  - https://attack.mitre.org/techniques/T1098/007/
+  - https://learn.microsoft.com/en-us/previous-versions/windows/it-pro/windows-server-2012-r2-and-2012/cc754051(v=ws.11)
+author: Phillip Nguyen
+date: 2026-12-05
+tags:
+  - attack.persistence
+  - attack.privilege-escalation
+  - attack.t1098
+  - attack.t1098.007
+logsource:
+  category: process_creation
+  product: windows
+detection:
+  selection_img:
+    - Image|endswith:
+        - '\net.exe'
+        - '\net1.exe'
+    - OriginalFileName:
+        - 'net.exe'
+        - 'net1.exe'
+  selection_group:
+    # ' group ' does not match ' localgroup ', so both are listed.
+    CommandLine|contains:
+      - ' group '
+      - ' localgroup '
+  selection_add:
+    # '/ad' also covers '/add'. net.exe accepts the abbreviated switch.
+    CommandLine|contains: '/ad'
+  condition: all of selection_*
+falsepositives:
+  - Admins and provisioning scripts granting group membership with net.exe. Baseline by parent process and user, and by which group is changed.
+  - Creating a new empty group (net localgroup <name> /add) also matches, because the command has the same shape without a member name.
+level: medium

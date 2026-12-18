@@ -1,0 +1,31 @@
+# Synthetic events for rules/win_security_audit_log_cleared.yml
+match:
+  - EventID: 1102
+    Provider_Name: 'Microsoft-Windows-Eventlog'
+    Channel: 'Security'
+    SubjectUserName: 'alice'
+    SubjectDomainName: 'LAB'
+  - EventID: 1102
+    Provider_Name: 'Microsoft-Windows-Eventlog'
+    Channel: 'Security'
+    SubjectUserName: 'svc_backup'
+    SubjectDomainName: 'LAB'
+no_match:
+  - # Successful logon.
+    EventID: 4624
+    Provider_Name: 'Microsoft-Windows-Security-Auditing'
+    Channel: 'Security'
+    SubjectUserName: 'alice'
+    SubjectDomainName: 'LAB'
+  - # Same event ID from a different provider.
+    EventID: 1102
+    Provider_Name: 'Contoso-BackupAgent'
+    Channel: 'Security'
+    SubjectUserName: 'svc_backup'
+    SubjectDomainName: 'LAB'
+  - # Process creation.
+    EventID: 4688
+    Provider_Name: 'Microsoft-Windows-Security-Auditing'
+    Channel: 'Security'
+    SubjectUserName: 'alice'
+    SubjectDomainName: 'LAB'

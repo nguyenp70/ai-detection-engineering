@@ -1,0 +1,1 @@
+SELECT * FROM events WHERE (Channel ILIKE 'Microsoft-Windows-Sysmon/Operational' ESCAPE '\' AND EventID=1) AND ((Image ILIKE '%\\rundll32.exe' ESCAPE '\' OR OriginalFileName ILIKE 'RUNDLL32.EXE' ESCAPE '\') AND CommandLine ILIKE '%comsvcs%' ESCAPE '\' AND (CommandLine ILIKE '%minidump%' ESCAPE '\' OR regexp_matches(CommandLine, '#[+-]?0*24([^0-9A-Za-z_]|$)')))

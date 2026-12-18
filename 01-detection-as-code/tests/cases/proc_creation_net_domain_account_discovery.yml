@@ -1,0 +1,44 @@
+# Synthetic events for rules/proc_creation_net_domain_account_discovery.yml
+match:
+  - Image: 'C:\Windows\System32\net.exe'
+    OriginalFileName: 'net.exe'
+    CommandLine: 'net user /domain'
+  - Image: 'C:\Windows\System32\net1.exe'
+    OriginalFileName: 'net1.exe'
+    CommandLine: 'C:\Windows\system32\net1 group "Domain Admins" /domain'
+  - # Renamed copy of net.exe, caught by OriginalFileName. Uses the /do abbreviation.
+    Image: 'C:\Users\Public\n.exe'
+    OriginalFileName: 'net.exe'
+    CommandLine: 'n.exe USER /DO'
+  - # Lookup of a user whose name contains "add" and "del" without a slash.
+    Image: 'C:\Windows\System32\net.exe'
+    OriginalFileName: 'net.exe'
+    CommandLine: 'net user maddie.delgado /domain'
+no_match:
+  - # Local account lookup, not domain.
+    Image: 'C:\Windows\System32\net.exe'
+    OriginalFileName: 'net.exe'
+    CommandLine: 'net user localadmin'
+  - # Domain flag but no user or group listing.
+    Image: 'C:\Windows\System32\net.exe'
+    OriginalFileName: 'net.exe'
+    CommandLine: 'net view /domain'
+  - Image: 'C:\Windows\System32\net.exe'
+    OriginalFileName: 'net.exe'
+    CommandLine: 'net use \\fileserver\share /persistent:yes'
+  - # Creates a domain account. Covered by net_user_add.
+    Image: 'C:\Windows\System32\net.exe'
+    OriginalFileName: 'net.exe'
+    CommandLine: 'net user svc_tmp Synth3tic!Pass /add /domain'
+  - # Adds a member to a domain group.
+    Image: 'C:\Windows\System32\net.exe'
+    OriginalFileName: 'net.exe'
+    CommandLine: 'net group "Domain Admins" eve /ADD /domain'
+  - # Abbreviated /add.
+    Image: 'C:\Windows\System32\net1.exe'
+    OriginalFileName: 'net1.exe'
+    CommandLine: 'net1 user svc_tmp Synth3tic!Pass /ad /do'
+  - # Deletes a domain account.
+    Image: 'C:\Windows\System32\net.exe'
+    OriginalFileName: 'net.exe'
+    CommandLine: 'net user olduser /delete /domain'

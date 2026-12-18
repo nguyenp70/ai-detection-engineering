@@ -1,0 +1,34 @@
+title: Mshta Running Remote or Inline Script
+id: f2b72279-6fef-4a84-ba4a-f51495822bc0
+status: experimental
+description: >
+  Detects mshta.exe loading an HTA from a URL or a UNC path (an SMB or WebDAV share), or
+  running inline VBScript or JavaScript.
+  Mshta is a signed Windows binary, so attackers use it to run script code past application
+  allow-lists.
+references:
+  - https://attack.mitre.org/techniques/T1218/005/
+author: Phillip Nguyen
+date: 2026-12-05
+tags:
+  - attack.defense-evasion
+  - attack.t1218.005
+logsource:
+  category: process_creation
+  product: windows
+detection:
+  selection_img:
+    - Image|endswith: '\mshta.exe'
+    - OriginalFileName: 'MSHTA.EXE'
+  selection_cli:
+    CommandLine|contains:
+      - 'http://'
+      - 'https://'
+      - 'vbscript:'
+      - 'javascript:'
+      # UNC path such as \\server\share\a.hta.
+      - '\\\\'
+  condition: all of selection_*
+falsepositives:
+  - Legacy internal HTA applications served from an intranet URL or a file share.
+level: high

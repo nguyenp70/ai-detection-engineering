@@ -1,0 +1,1 @@
+SELECT * FROM events WHERE (Channel ILIKE 'Microsoft-Windows-Sysmon/Operational' ESCAPE '\' AND EventID=1) AND ((Image ILIKE '%\\wmic.exe' ESCAPE '\' OR OriginalFileName ILIKE 'wmic.exe' ESCAPE '\') AND (CommandLine ILIKE '%process%' ESCAPE '\' AND CommandLine ILIKE '%call%' ESCAPE '\' AND CommandLine ILIKE '%create%' ESCAPE '\'))

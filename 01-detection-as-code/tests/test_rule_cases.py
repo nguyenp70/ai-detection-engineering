@@ -1,0 +1,94 @@
+"""Every rule has valid metadata and fires on exactly its positive test events.
+
+Test events live in ``tests/cases/<rule file stem>.yml``:
+
+    match:      # events the rule must return (at least 2)
+      - {Image: ..., CommandLine: ...}
+    no_match:   # events the rule must not return (at least 2)
+      - {Image: ..., CommandLine: ...}
+"""
+from __future__ import annotations
+
+import re
+from pathlib import Path
+from typing import Any
+
+import duckdb
+import pytest
+import yaml
+from sigma.rule import SigmaRule
+
+from dac.compile import compile_rule_file
+from dac.events import EVENT_ID_COLUMN, load_events, schema_key
+from dac.runner import run_query
+
+PROJECT_DIR = Path(__file__).resolve().parent.parent
+RULES_DIR = PROJECT_DIR / "rules"
+CASES_DIR = Path(__file__).resolve().parent / "cases"
+RULE_FILES = sorted(RULES_DIR.glob("*.yml"))
+MIN_EVENTS_PER_SIDE = 2
+
+ATTACK_TACTICS = {
+    "reconnaissance", "resource-development", "initial-access", "execution", "persistence",
+    "privilege-escalation", "defense-evasion", "credential-access", "discovery",
+    "lateral-movement", "collection", "command-and-control", "exfiltration", "impact",
+}
+TECHNIQUE_TAG = re.compile(r"^t\d{4}(\.\d{3})?$")
+
+
+def load_rule(path: Path) -> SigmaRule:
+    with path.open(encoding="utf-8") as handle:
+        return SigmaRule.from_yaml(handle.read())
+
+
+def load_case(path: Path) -> dict[str, list[dict[str, Any]]]:
+    with path.open(encoding="utf-8") as handle:
+        return yaml.safe_load(handle)
+
+
+@pytest.mark.parametrize("rule_path", RULE_FILES, ids=lambda p: p.stem)
+def test_rule_metadata(rule_path: Path) -> None:
+    rule = load_rule(rule_path)
+    attack_tags = [tag.name for tag in rule.tags if tag.namespace == "attack"]
+
+    assert rule.id is not None, "rule needs an id"
+    assert rule.description, "rule needs a description"
+    assert rule.level is not None, "rule needs a level"
+    assert rule.falsepositives, "rule needs a false-positive note"
+    assert any(tag in ATTACK_TACTICS for tag in attack_tags), "rule needs an ATT&CK tactic tag"
+    assert any(TECHNIQUE_TAG.match(tag) for tag in attack_tags), "rule needs an ATT&CK technique tag"
+    assert len(compile_rule_file(rule_path, "events")) == 1
+
+
+def test_rule_ids_are_unique() -> None:
+    ids = [load_rule(path).id for path in RULE_FILES]
+    assert len(ids) == len(set(ids))
+
+
+def test_every_rule_has_a_case_file_and_no_case_is_orphaned() -> None:
+    rule_names = {path.stem for path in RULE_FILES}
+    case_names = {path.stem for path in CASES_DIR.glob("*.yml")}
+    assert rule_names - case_names == set(), "rules without test cases"
+    assert case_names - rule_names == set(), "case files without a rule"
+
+
+@pytest.mark.parametrize("rule_path", RULE_FILES, ids=lambda p: p.stem)
+def test_rule_matches_only_positive_events(rule_path: Path) -> None:
+    case = load_case(CASES_DIR / f"{rule_path.stem}.yml")
+    positives, negatives = case["match"], case["no_match"]
+    assert len(positives) >= MIN_EVENTS_PER_SIDE, "need at least 2 positive events"
+    assert len(negatives) >= MIN_EVENTS_PER_SIDE, "need at least 2 negative events"
+
+    events = positives + negatives
+    connection = duckdb.connect()
+    load_events(connection, "events", schema_key(load_rule(rule_path).logsource), events)
+    [query] = compile_rule_file(rule_path, "events")
+
+    hits = {row[0] for row in run_query(connection, f'SELECT "{EVENT_ID_COLUMN}" FROM ({query})')}
+    expected = set(range(len(positives)))
+
+    missed = [events[i] for i in sorted(expected - hits)]
+    false_hits = [events[i] for i in sorted(hits - expected)]
+    assert not missed and not false_hits, (
+        f"missed positives: {missed}\nmatched negatives: {false_hits}\nquery: {query}"
+    )

@@ -1,0 +1,39 @@
+title: Certutil Used to Download or Decode a File
+id: 51768fb4-a053-4bd1-a780-859b96ecca04
+status: experimental
+description: >
+  Detects certutil.exe fetching a file from a URL with -urlcache or -verifyctl, or decoding a
+  Base64 or hex file with -decode or -decodehex. Both are common ways to bring tools onto a
+  host with a built-in binary.
+references:
+  - https://attack.mitre.org/techniques/T1105/
+  - https://attack.mitre.org/techniques/T1140/
+author: Phillip Nguyen
+date: 2026-12-05
+tags:
+  - attack.command-and-control
+  - attack.t1105
+  - attack.defense-evasion
+  - attack.t1140
+logsource:
+  category: process_creation
+  product: windows
+detection:
+  selection_img:
+    - Image|endswith: '\certutil.exe'
+    - OriginalFileName: 'CertUtil.exe'
+  selection_download_flag:
+    CommandLine|windash|contains:
+      - '-urlcache'
+      - '-verifyctl'
+  selection_download_url:
+    CommandLine|contains:
+      - 'http://'
+      - 'https://'
+  selection_decode:
+    CommandLine|windash|contains: ' -decode'
+  condition: selection_img and ((selection_download_flag and selection_download_url) or selection_decode)
+falsepositives:
+  - Admins fetching certificates or CRLs with -urlcache.
+  - Installers that ship Base64 payloads and decode them with certutil.
+level: high

@@ -1,0 +1,69 @@
+# Synthetic events for rules/proc_access_lsass_memory_read.yml
+match:
+  - SourceImage: 'C:\Users\alice\Downloads\procdump64.exe'
+    TargetImage: 'C:\Windows\system32\lsass.exe'
+    GrantedAccess: '0x1fffff'
+  - # rundll32 lives in System32 but is not in the filter.
+    SourceImage: 'C:\Windows\System32\rundll32.exe'
+    TargetImage: 'C:\Windows\system32\lsass.exe'
+    GrantedAccess: '0x1410'
+  - SourceImage: 'C:\Windows\Temp\x.exe'
+    TargetImage: 'C:\Windows\System32\LSASS.EXE'
+    GrantedAccess: '0x1010'
+  - # Filtered name in the wrong folder. The filter checks the full path, not just the file name.
+    SourceImage: 'C:\Users\Public\svchost.exe'
+    TargetImage: 'C:\Windows\system32\lsass.exe'
+    GrantedAccess: '0x1410'
+  - # PROCESS_VM_READ on its own.
+    SourceImage: 'C:\Users\alice\AppData\Local\Temp\d.exe'
+    TargetImage: 'C:\Windows\system32\lsass.exe'
+    GrantedAccess: '0x10'
+  - # Mask outside the old fixed list: VM_READ, VM_OPERATION, QUERY_INFORMATION, QUERY_LIMITED_INFORMATION.
+    SourceImage: 'C:\Users\Public\t.exe'
+    TargetImage: 'C:\Windows\system32\lsass.exe'
+    GrantedAccess: '0x1418'
+  - # Upper-case hex digits.
+    SourceImage: 'C:\Users\Public\t.exe'
+    TargetImage: 'C:\Windows\system32\lsass.exe'
+    GrantedAccess: '0x1F3FFF'
+  - # Defender file name outside the Defender folders still alerts.
+    SourceImage: 'C:\Users\Public\MsMpEng.exe'
+    TargetImage: 'C:\Windows\system32\lsass.exe'
+    GrantedAccess: '0x1410'
+  - # MsSense.exe outside the Defender for Endpoint folder still alerts.
+    SourceImage: 'C:\Windows\Temp\MsSense.exe'
+    TargetImage: 'C:\Windows\system32\lsass.exe'
+    GrantedAccess: '0x1010'
+no_match:
+  - # Filtered Windows process.
+    SourceImage: 'C:\Windows\System32\svchost.exe'
+    TargetImage: 'C:\Windows\system32\lsass.exe'
+    GrantedAccess: '0x1410'
+  - # Filtered Defender engine.
+    SourceImage: 'C:\ProgramData\Microsoft\Windows Defender\Platform\4.18.24090.11-0\MsMpEng.exe'
+    TargetImage: 'C:\Windows\system32\lsass.exe'
+    GrantedAccess: '0x1fffff'
+  - # PROCESS_QUERY_LIMITED_INFORMATION only, cannot read memory.
+    SourceImage: 'C:\Users\alice\AppData\Local\app\app.exe'
+    TargetImage: 'C:\Windows\system32\lsass.exe'
+    GrantedAccess: '0x1000'
+  - # Full access, but to a different process.
+    SourceImage: 'C:\Users\alice\Downloads\procdump64.exe'
+    TargetImage: 'C:\Windows\System32\notepad.exe'
+    GrantedAccess: '0x1fffff'
+  - # Filtered older Defender Antivirus path.
+    SourceImage: 'C:\Program Files\Windows Defender\MsMpEng.exe'
+    TargetImage: 'C:\Windows\system32\lsass.exe'
+    GrantedAccess: '0x1fffff'
+  - # Filtered Defender for Endpoint sensor.
+    SourceImage: 'C:\Program Files\Windows Defender Advanced Threat Protection\MsSense.exe'
+    TargetImage: 'C:\Windows\system32\lsass.exe'
+    GrantedAccess: '0x1410'
+  - # QUERY_INFORMATION and QUERY_LIMITED_INFORMATION, no VM_READ.
+    SourceImage: 'C:\Users\alice\AppData\Local\app\app.exe'
+    TargetImage: 'C:\Windows\system32\lsass.exe'
+    GrantedAccess: '0x1400'
+  - # Every right in 0x1fffff except PROCESS_VM_READ.
+    SourceImage: 'C:\Users\alice\AppData\Local\app\app.exe'
+    TargetImage: 'C:\Windows\system32\lsass.exe'
+    GrantedAccess: '0x1fffef'

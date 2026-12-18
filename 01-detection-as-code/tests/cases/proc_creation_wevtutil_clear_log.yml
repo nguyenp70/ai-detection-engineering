@@ -1,0 +1,21 @@
+# Synthetic events for rules/proc_creation_wevtutil_clear_log.yml
+match:
+  - Image: 'C:\Windows\System32\wevtutil.exe'
+    OriginalFileName: 'wevtutil.exe'
+    CommandLine: 'wevtutil cl Security'
+  - Image: 'C:\Windows\System32\wevtutil.exe'
+    OriginalFileName: 'wevtutil.exe'
+    CommandLine: 'wevtutil.exe clear-log System'
+  - Image: 'C:\Windows\System32\wevtutil.exe'
+    OriginalFileName: 'wevtutil.exe'
+    CommandLine: 'WEVTUTIL CL "Windows PowerShell"'
+no_match:
+  - Image: 'C:\Windows\System32\wevtutil.exe'
+    OriginalFileName: 'wevtutil.exe'
+    CommandLine: 'wevtutil qe Security /c:5 /f:text'
+  - Image: 'C:\Windows\System32\wevtutil.exe'
+    OriginalFileName: 'wevtutil.exe'
+    CommandLine: 'wevtutil epl Security C:\Backup\security.evtx'
+  - Image: 'C:\Windows\System32\wevtutil.exe'
+    OriginalFileName: 'wevtutil.exe'
+    CommandLine: 'wevtutil gl Security'

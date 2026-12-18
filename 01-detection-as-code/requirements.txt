@@ -1,0 +1,9 @@
+duckdb==1.4.5
+pysigma==2.5.0
+pysigma-backend-sqlite==2.3.0
+pysigma-backend-splunk==3.2.0
+pysigma-backend-elasticsearch==2.2.1
+pysigma-pipeline-sysmon==3.0.0
+pyyaml==6.0.5
+pytest==9.0.3
+pip-audit==2.9.0

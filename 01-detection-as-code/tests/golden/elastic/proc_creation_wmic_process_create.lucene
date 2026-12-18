@@ -1,0 +1,1 @@
+winlog.channel:Microsoft\-Windows\-Sysmon\/Operational AND (event.code:1 AND ((process.executable:*\\wmic.exe OR process.pe.original_file_name:wmic.exe) AND (process.command_line:*process* AND process.command_line:*call* AND process.command_line:*create*)))

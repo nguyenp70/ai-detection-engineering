@@ -1,0 +1,1 @@
+SELECT * FROM events WHERE (Channel ILIKE 'Microsoft-Windows-Sysmon/Operational' ESCAPE '\' AND EventID=1) AND ((Image ILIKE '%\\wevtutil.exe' ESCAPE '\' OR OriginalFileName ILIKE 'wevtutil.exe' ESCAPE '\') AND (CommandLine ILIKE '% cl %' ESCAPE '\' OR CommandLine ILIKE '% clear-log %' ESCAPE '\'))

@@ -1,0 +1,35 @@
+# Copy of rules/proc_creation_whoami_privilege_discovery.yml before the M4 tuning
+# (2026-12-07), which added filter_logon_script. Not a deployed rule: it is kept so that
+# scripts/fp_report.py can measure the before and after counts on every run. Do not edit.
+title: Whoami Privilege or Group Enumeration
+id: 68f60a80-b859-430a-9b47-86bb38ce79ec
+status: experimental
+description: >
+  Detects whoami run with flags that list privileges or group memberships. Attackers use this
+  to check whether the current token can escalate, for example through SeDebugPrivilege or
+  SeImpersonatePrivilege.
+references:
+  - https://attack.mitre.org/techniques/T1033/
+author: Phillip Nguyen
+date: 2026-12-05
+tags:
+  - attack.discovery
+  - attack.t1033
+logsource:
+  category: process_creation
+  product: windows
+detection:
+  selection_img:
+    - Image|endswith: '\whoami.exe'
+    - OriginalFileName: 'whoami.exe'
+  selection_flags:
+    # No leading space, so 'whoami/priv' typed in cmd without a space also matches.
+    CommandLine|windash|contains:
+      - '-priv'
+      - '-all'
+      - '-groups'
+  condition: all of selection_*
+falsepositives:
+  - Administrators troubleshooting permissions.
+  - Installers or scripts that check for admin rights this way.
+level: low

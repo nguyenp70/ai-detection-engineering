@@ -1,0 +1,47 @@
+title: Scheduled Task Created With Suspicious Action
+id: 6adabee8-b5c0-4c48-aa83-2a1d97a37d40
+status: experimental
+description: >
+  Detects schtasks.exe creating a task whose action runs a script interpreter or a file in a
+  user-writable folder. Legitimate software usually installs tasks that run from Program Files.
+  The /create switch also matches in its dash form (-create). Known gap: a task imported with
+  /xml keeps its action inside the XML file, so it matches only if a listed keyword or folder
+  appears elsewhere in the command line, for example in the XML file's path.
+references:
+  - https://attack.mitre.org/techniques/T1053/005/
+author: Phillip Nguyen
+date: 2026-12-05
+tags:
+  - attack.execution
+  - attack.persistence
+  - attack.privilege-escalation
+  - attack.t1053.005
+logsource:
+  category: process_creation
+  product: windows
+detection:
+  selection_img:
+    - Image|endswith: '\schtasks.exe'
+    - OriginalFileName: 'schtasks.exe'
+  selection_create:
+    CommandLine|windash|contains: '/create'
+  selection_action:
+    CommandLine|contains:
+      - 'powershell'
+      - 'pwsh'
+      - 'cmd.exe'
+      - 'cmd /c'
+      - 'mshta'
+      - 'wscript'
+      - 'cscript'
+      - 'rundll32'
+      - 'regsvr32'
+      - '\AppData\'
+      - '\Temp\'
+      - '\Users\Public\'
+      - '\ProgramData\'
+  condition: all of selection_*
+falsepositives:
+  - Software updaters that install per-user tasks running from AppData or ProgramData.
+  - Admin maintenance tasks that wrap a script in PowerShell or cmd.
+level: medium

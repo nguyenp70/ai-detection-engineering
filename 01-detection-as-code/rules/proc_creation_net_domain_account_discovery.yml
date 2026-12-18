@@ -1,0 +1,44 @@
+title: Domain Account or Group Enumeration via Net.exe
+id: a0c24df1-0cfd-4547-a707-9b8e6045ec33
+status: experimental
+description: >
+  Detects net.exe or net1.exe listing domain users or groups. Attackers do this soon after
+  initial access to find privileged accounts such as Domain Admins. Commands that add or delete
+  accounts or group members are excluded, because they change accounts rather than list them.
+  Account creation is covered by the net_user_add rule.
+references:
+  - https://attack.mitre.org/techniques/T1087/002/
+  - https://attack.mitre.org/techniques/T1069/002/
+author: Phillip Nguyen
+date: 2026-12-05
+tags:
+  - attack.discovery
+  - attack.t1087.002
+  - attack.t1069.002
+logsource:
+  category: process_creation
+  product: windows
+detection:
+  selection_img:
+    - Image|endswith:
+        - '\net.exe'
+        - '\net1.exe'
+    - OriginalFileName:
+        - 'net.exe'
+        - 'net1.exe'
+  selection_object:
+    CommandLine|contains:
+      - ' user'
+      - ' group'
+  selection_domain:
+    # net.exe accepts abbreviations of /domain, down to /do.
+    CommandLine|contains: '/do'
+  filter_change:
+    # '/ad' also covers '/add'. net_user_add matches both forms.
+    CommandLine|contains:
+      - '/ad'
+      - '/del'
+  condition: all of selection_* and not filter_change
+falsepositives:
+  - Help desk staff and admin scripts looking up domain accounts. Baseline by parent process and user.
+level: low

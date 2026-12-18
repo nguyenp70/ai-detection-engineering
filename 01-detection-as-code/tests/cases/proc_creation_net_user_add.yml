@@ -1,0 +1,35 @@
+# Synthetic events for rules/proc_creation_net_user_add.yml
+match:
+  - Image: 'C:\Windows\System32\net.exe'
+    OriginalFileName: 'net.exe'
+    CommandLine: 'net user support_tmp Synth3tic!Pass /add'
+  - Image: 'C:\Windows\System32\net1.exe'
+    OriginalFileName: 'net1.exe'
+    CommandLine: 'C:\Windows\system32\net1 user backup_svc Synth3tic!Pass /ADD /domain'
+  - # Abbreviated /add switch.
+    Image: 'C:\Windows\System32\net.exe'
+    OriginalFileName: 'net.exe'
+    CommandLine: 'net user admin Synth3tic!Pass /ad'
+  - # Abbreviated, upper case, renamed binary.
+    Image: 'C:\Users\Public\n.exe'
+    OriginalFileName: 'net1.exe'
+    CommandLine: 'n.exe user helpdesk2 Synth3tic!Pass /AD /do'
+no_match:
+  - Image: 'C:\Windows\System32\net.exe'
+    OriginalFileName: 'net.exe'
+    CommandLine: 'net user bob'
+  - Image: 'C:\Windows\System32\net.exe'
+    OriginalFileName: 'net.exe'
+    CommandLine: 'net user bob /active:yes'
+  - # Adds a user to a group, which is a different technique (T1098).
+    Image: 'C:\Windows\System32\net.exe'
+    OriginalFileName: 'net.exe'
+    CommandLine: 'net localgroup administrators bob /add'
+  - # Abbreviated /add on a group, not a user.
+    Image: 'C:\Windows\System32\net.exe'
+    OriginalFileName: 'net.exe'
+    CommandLine: 'net localgroup administrators bob /ad'
+  - # User name starts with "ad", but no slash switch.
+    Image: 'C:\Windows\System32\net.exe'
+    OriginalFileName: 'net.exe'
+    CommandLine: 'net user adam /active:no'

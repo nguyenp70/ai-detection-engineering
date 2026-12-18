@@ -1,0 +1,1 @@
+winlog.channel:Microsoft\-Windows\-Sysmon\/Operational AND (event.code:1 AND ((process.executable:*\\rundll32.exe OR process.pe.original_file_name:RUNDLL32.EXE) AND process.command_line:*comsvcs* AND (process.command_line:*minidump* OR process.command_line:/.*(\#[+\-]?0*24)(([^0-9A-Za-z_]).*|())/)))

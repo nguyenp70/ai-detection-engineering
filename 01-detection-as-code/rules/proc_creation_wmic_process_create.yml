@@ -1,0 +1,29 @@
+title: Process Creation via WMIC
+id: 88a8bbcc-3398-47de-9aa6-699b9ae460eb
+status: experimental
+description: >
+  Detects wmic.exe starting a process with "process call create". Attackers use it to run
+  commands locally or on a remote host through /node.
+references:
+  - https://attack.mitre.org/techniques/T1047/
+author: Phillip Nguyen
+date: 2026-12-05
+tags:
+  - attack.execution
+  - attack.t1047
+logsource:
+  category: process_creation
+  product: windows
+detection:
+  selection_img:
+    - Image|endswith: '\wmic.exe'
+    - OriginalFileName: 'wmic.exe'
+  selection_cli:
+    CommandLine|contains|all:
+      - 'process'
+      - 'call'
+      - 'create'
+  condition: all of selection_*
+falsepositives:
+  - Legacy admin scripts that start processes through WMIC.
+level: medium

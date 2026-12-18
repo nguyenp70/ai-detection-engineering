@@ -1,0 +1,8 @@
+.venv/
+.env
+__pycache__/
+.pytest_cache/
+*.pyc
+# Raw datasets are large and not ours to redistribute; see docs/data-sources.md
+data/*
+!data/.gitkeep

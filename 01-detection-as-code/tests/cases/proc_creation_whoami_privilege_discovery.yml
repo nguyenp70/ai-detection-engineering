@@ -1,0 +1,114 @@
+# Synthetic events for rules/proc_creation_whoami_privilege_discovery.yml
+match:
+  - Image: 'C:\Windows\System32\whoami.exe'
+    OriginalFileName: 'whoami.exe'
+    CommandLine: 'whoami /priv'
+  - Image: 'C:\Windows\System32\whoami.exe'
+    OriginalFileName: 'whoami.exe'
+    CommandLine: '"C:\Windows\system32\whoami.exe" /groups /fo csv'
+  - Image: 'C:\Windows\System32\whoami.exe'
+    OriginalFileName: 'whoami.exe'
+    CommandLine: 'WHOAMI -ALL'
+  - # No space between the program and the flag.
+    Image: 'C:\Windows\System32\whoami.exe'
+    OriginalFileName: 'whoami.exe'
+    CommandLine: 'whoami/priv'
+  - Image: 'C:\Windows\System32\whoami.exe'
+    OriginalFileName: 'whoami.exe'
+    CommandLine: 'WHOAMI/ALL'
+  # Boundary of filter_logon_script: none of these is a plain cmd.exe logon script from a
+  # NETLOGON or SYSVOL share, so all still alert.
+  - # Command chained after a NETLOGON script on cmd's command line.
+    Image: 'C:\Windows\System32\whoami.exe'
+    OriginalFileName: 'whoami.exe'
+    CommandLine: 'whoami /all'
+    ParentImage: 'C:\Windows\System32\cmd.exe'
+    ParentCommandLine: 'cmd.exe /c "\\fabrikam.com\NETLOGON\logon.cmd" & whoami /all'
+  - # NETLOGON appears only as an output path, not as the script cmd runs.
+    Image: 'C:\Windows\System32\whoami.exe'
+    OriginalFileName: 'whoami.exe'
+    CommandLine: 'whoami /priv'
+    ParentImage: 'C:\Windows\System32\cmd.exe'
+    ParentCommandLine: 'cmd /c whoami /priv > \\fabrikam.com\NETLOGON\out.txt'
+  - # Script from a share that is not NETLOGON or SYSVOL.
+    Image: 'C:\Windows\System32\whoami.exe'
+    OriginalFileName: 'whoami.exe'
+    CommandLine: 'whoami /groups'
+    ParentImage: 'C:\Windows\System32\cmd.exe'
+    ParentCommandLine: 'C:\Windows\system32\cmd.exe /c ""\\fileserver\scripts\logon.cmd" "'
+  - # Script from a local folder.
+    Image: 'C:\Windows\System32\whoami.exe'
+    OriginalFileName: 'whoami.exe'
+    CommandLine: 'whoami /groups'
+    ParentImage: 'C:\Windows\System32\cmd.exe'
+    ParentCommandLine: 'cmd /c "C:\Users\Public\logon.cmd"'
+  - # A copy of cmd.exe outside System32, with a logon-script command line.
+    Image: 'C:\Windows\System32\whoami.exe'
+    OriginalFileName: 'whoami.exe'
+    CommandLine: 'whoami /priv'
+    ParentImage: 'C:\Users\Public\cmd.exe'
+    ParentCommandLine: 'cmd /c "\\fabrikam.com\NETLOGON\logon.cmd"'
+  - # PowerShell logon script; the filter covers cmd.exe only.
+    Image: 'C:\Windows\System32\whoami.exe'
+    OriginalFileName: 'whoami.exe'
+    CommandLine: 'whoami /groups'
+    ParentImage: 'C:\Windows\System32\WindowsPowerShell\v1.0\powershell.exe'
+    ParentCommandLine: 'powershell.exe -ExecutionPolicy Bypass -File \\fabrikam.com\NETLOGON\logon.ps1'
+  - # Logon script, but whoami runs through a child cmd.exe (for /f loop).
+    Image: 'C:\Windows\System32\whoami.exe'
+    OriginalFileName: 'whoami.exe'
+    CommandLine: 'whoami /groups'
+    ParentImage: 'C:\Windows\System32\cmd.exe'
+    ParentCommandLine: 'C:\Windows\system32\cmd.exe /c whoami /groups'
+  - # Unquoted NETLOGON script followed by an argument that also ends in .bat.
+    Image: 'C:\Windows\System32\whoami.exe'
+    OriginalFileName: 'whoami.exe'
+    CommandLine: 'whoami /groups'
+    ParentImage: 'C:\Windows\System32\cmd.exe'
+    ParentCommandLine: 'cmd /c \\fabrikam.com\NETLOGON\logon.cmd extra.bat'
+  - # Unquoted SYSVOL script whose argument is another share script.
+    Image: 'C:\Windows\System32\whoami.exe'
+    OriginalFileName: 'whoami.exe'
+    CommandLine: 'whoami /groups'
+    ParentImage: 'C:\Windows\System32\cmd.exe'
+    ParentCommandLine: 'CMD /C \\DC01\SYSVOL\fabrikam.com\scripts\logon.bat \\DC01\NETLOGON\second.CMD'
+  - # Quoted NETLOGON script followed by an argument.
+    Image: 'C:\Windows\System32\whoami.exe'
+    OriginalFileName: 'whoami.exe'
+    CommandLine: 'whoami /groups'
+    ParentImage: 'C:\Windows\System32\cmd.exe'
+    ParentCommandLine: 'cmd /c "\\fabrikam.com\NETLOGON\logon.cmd" /quiet'
+no_match:
+  - Image: 'C:\Windows\System32\whoami.exe'
+    OriginalFileName: 'whoami.exe'
+    CommandLine: 'whoami'
+  - Image: 'C:\Windows\System32\whoami.exe'
+    OriginalFileName: 'whoami.exe'
+    CommandLine: 'whoami /upn'
+  - # Flag text in a different program's command line.
+    Image: 'C:\Windows\System32\notepad.exe'
+    OriginalFileName: 'NOTEPAD.EXE'
+    CommandLine: 'notepad.exe C:\notes /priv.txt'
+  - # "priv" in the program's folder, but no flag.
+    Image: 'C:\Tools\privcheck\whoami.exe'
+    OriginalFileName: 'whoami.exe'
+    CommandLine: '"C:\Tools\privcheck\whoami.exe" /upn'
+  # filter_logon_script: whoami started directly by a domain logon script.
+  - # NETLOGON script, a different domain and a .bat file than the generator uses.
+    Image: 'C:\Windows\System32\whoami.exe'
+    OriginalFileName: 'whoami.exe'
+    CommandLine: 'whoami /groups'
+    ParentImage: 'C:\Windows\System32\cmd.exe'
+    ParentCommandLine: 'C:\Windows\system32\cmd.exe /c ""\\fabrikam.com\NETLOGON\startup.bat" "'
+  - # Group Policy logon script from SYSVOL on a named DC, space in the file name, upper-case /C.
+    Image: 'C:\Windows\System32\whoami.exe'
+    OriginalFileName: 'whoami.exe'
+    CommandLine: 'whoami /priv'
+    ParentImage: 'C:\Windows\SysWOW64\cmd.exe'
+    ParentCommandLine: 'cmd.exe /C "\\DC02\SYSVOL\fabrikam.com\Policies\{31B2F340-016D-11D2-945F-00C04FB984F9}\User\Scripts\Logon\map drives.cmd"'
+  - # Unquoted single NETLOGON script with no arguments.
+    Image: 'C:\Windows\System32\whoami.exe'
+    OriginalFileName: 'whoami.exe'
+    CommandLine: 'whoami /groups'
+    ParentImage: 'C:\Windows\System32\cmd.exe'
+    ParentCommandLine: 'cmd /c \\fabrikam.com\NETLOGON\logon.cmd'

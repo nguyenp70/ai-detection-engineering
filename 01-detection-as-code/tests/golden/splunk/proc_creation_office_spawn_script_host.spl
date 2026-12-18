@@ -1,0 +1,4 @@
+source="WinEventLog:Microsoft-Windows-Sysmon/Operational" EventCode=1
+| rex field=CommandLine "(?<CommandLineMatch>(?i)^\"?([a-z]:\\\\windows\\\\(system32|syswow64)\\\\)?rundll32(\\.exe)?\"?\\s+([a-z]:\\\\windows\\\\(system32|syswow64)\\\\)?shell32(\\.dll)?,openas_rundll(\\s|$))"
+| eval CommandLineCondition=if(isnotnull(CommandLineMatch), "true", "false")
+| search (ParentImage IN ("*\\winword.exe", "*\\excel.exe", "*\\powerpnt.exe", "*\\outlook.exe", "*\\msaccess.exe", "*\\mspub.exe", "*\\onenote.exe")) (Image IN ("*\\cmd.exe", "*\\powershell.exe", "*\\pwsh.exe", "*\\wscript.exe", "*\\cscript.exe", "*\\mshta.exe", "*\\rundll32.exe", "*\\regsvr32.exe") OR OriginalFileName IN ("Cmd.Exe", "PowerShell.EXE", "pwsh.dll", "wscript.exe", "cscript.exe", "MSHTA.EXE", "RUNDLL32.EXE", "REGSVR32.EXE")) NOT (Image="*\\rundll32.exe" CommandLineCondition="true")

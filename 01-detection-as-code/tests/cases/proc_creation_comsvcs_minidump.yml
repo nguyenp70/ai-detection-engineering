@@ -1,0 +1,40 @@
+# Synthetic events for rules/proc_creation_comsvcs_minidump.yml
+match:
+  - Image: 'C:\Windows\System32\rundll32.exe'
+    OriginalFileName: 'RUNDLL32.EXE'
+    CommandLine: 'rundll32.exe C:\Windows\System32\comsvcs.dll, MiniDump 624 C:\Windows\Temp\l.dmp full'
+  - Image: 'C:\Windows\System32\rundll32.exe'
+    OriginalFileName: 'RUNDLL32.EXE'
+    CommandLine: 'rundll32 comsvcs.dll #24 624 C:\Users\Public\o.dmp full'
+  - # Ordinal with a plus sign.
+    Image: 'C:\Windows\System32\rundll32.exe'
+    OriginalFileName: 'RUNDLL32.EXE'
+    CommandLine: 'rundll32.exe comsvcs.dll,#+24 624 C:\Windows\Temp\o.dmp full'
+  - # Ordinal with leading zeros.
+    Image: 'C:\Windows\System32\rundll32.exe'
+    OriginalFileName: 'RUNDLL32.EXE'
+    CommandLine: 'rundll32 C:\Windows\System32\comsvcs.dll #024 624 C:\Users\Public\o.dmp full'
+  - # Sign and leading zeros together.
+    Image: 'C:\Windows\System32\rundll32.exe'
+    OriginalFileName: 'RUNDLL32.EXE'
+    CommandLine: 'rundll32 comsvcs.dll,#+0024 624 C:\Users\Public\o.dmp full'
+no_match:
+  - Image: 'C:\Windows\System32\rundll32.exe'
+    OriginalFileName: 'RUNDLL32.EXE'
+    CommandLine: 'rundll32.exe shell32.dll,Control_RunDLL desk.cpl'
+  - # comsvcs.dll loaded for a different export.
+    Image: 'C:\Windows\System32\rundll32.exe'
+    OriginalFileName: 'RUNDLL32.EXE'
+    CommandLine: 'rundll32.exe C:\Windows\System32\comsvcs.dll,DllRegisterServer'
+  - # Same command text, different program.
+    Image: 'C:\Windows\System32\notepad.exe'
+    OriginalFileName: 'NOTEPAD.EXE'
+    CommandLine: 'notepad.exe C:\notes\comsvcs minidump.txt'
+  - # A different ordinal that starts with 24.
+    Image: 'C:\Windows\System32\rundll32.exe'
+    OriginalFileName: 'RUNDLL32.EXE'
+    CommandLine: 'rundll32.exe comsvcs.dll,#240'
+  - # A different ordinal that ends with 24.
+    Image: 'C:\Windows\System32\rundll32.exe'
+    OriginalFileName: 'RUNDLL32.EXE'
+    CommandLine: 'rundll32.exe comsvcs.dll,#124'

@@ -1,0 +1,28 @@
+# Synthetic events for rules/proc_creation_powershell_encoded_command.yml
+# The Base64 payloads are harmless: they decode to "echo hi" or are truncated placeholders.
+match:
+  - Image: 'C:\Windows\System32\WindowsPowerShell\v1.0\powershell.exe'
+    OriginalFileName: 'PowerShell.EXE'
+    CommandLine: 'powershell.exe -NoP -W Hidden -enc ZQBjAGgAbwAgAGgAaQA='
+  - Image: 'C:\Program Files\PowerShell\7\pwsh.exe'
+    OriginalFileName: 'pwsh.dll'
+    CommandLine: 'pwsh -EncodedCommand ZQBjAGgAbwAgAGgAaQA='
+  - Image: 'C:\Windows\System32\WindowsPowerShell\v1.0\powershell.exe'
+    OriginalFileName: 'PowerShell.EXE'
+    CommandLine: 'powershell /e ZQBjAGgAbwAgAGgAaQA='
+  - # Renamed powershell.exe.
+    Image: 'C:\Users\Public\update.exe'
+    OriginalFileName: 'PowerShell.EXE'
+    CommandLine: 'update.exe -ec ZQBjAGgAbwAgAGgAaQA='
+no_match:
+  - Image: 'C:\Windows\System32\WindowsPowerShell\v1.0\powershell.exe'
+    OriginalFileName: 'PowerShell.EXE'
+    CommandLine: 'powershell.exe -ExecutionPolicy Bypass -File C:\Scripts\backup.ps1'
+  - # -ep starts with -e but is -ExecutionPolicy.
+    Image: 'C:\Windows\System32\WindowsPowerShell\v1.0\powershell.exe'
+    OriginalFileName: 'PowerShell.EXE'
+    CommandLine: 'powershell -ep bypass -Command Get-Process'
+  - # Same flag on a program that is not PowerShell.
+    Image: 'C:\Program Files\7-Zip\7z.exe'
+    OriginalFileName: '7z.exe'
+    CommandLine: '7z.exe a -e archive.7z C:\Data'

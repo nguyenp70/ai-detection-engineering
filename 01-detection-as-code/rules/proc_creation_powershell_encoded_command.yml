@@ -1,0 +1,42 @@
+title: PowerShell Encoded Command
+id: f97f1857-cf76-4dee-bbdd-a18889764b63
+status: experimental
+description: >
+  Detects PowerShell started with -EncodedCommand or one of its abbreviations. Base64-encoded
+  commands hide the script from simple command-line review and are common in loaders.
+references:
+  - https://attack.mitre.org/techniques/T1059/001/
+  - https://attack.mitre.org/techniques/T1027/010/
+  - https://learn.microsoft.com/en-us/powershell/module/microsoft.powershell.core/about/about_powershell_exe
+author: Phillip Nguyen
+date: 2026-12-05
+tags:
+  - attack.execution
+  - attack.t1059.001
+  - attack.defense-evasion
+  - attack.t1027.010
+logsource:
+  category: process_creation
+  product: windows
+detection:
+  selection_img:
+    - Image|endswith:
+        - '\powershell.exe'
+        - '\pwsh.exe'
+    - OriginalFileName:
+        - 'PowerShell.EXE'
+        - 'pwsh.dll'
+  selection_flag:
+    # PowerShell accepts any unambiguous prefix of -EncodedCommand, plus the alias -ec.
+    # ' -enco' covers -enco through -encodedcommand. Trailing spaces keep ' -e ' from
+    # matching -ExecutionPolicy.
+    CommandLine|windash|contains:
+      - ' -e '
+      - ' -en '
+      - ' -enc '
+      - ' -enco'
+      - ' -ec '
+  condition: all of selection_*
+falsepositives:
+  - Some management agents (configuration management, RMM tools) launch encoded PowerShell. Baseline by parent process.
+level: medium

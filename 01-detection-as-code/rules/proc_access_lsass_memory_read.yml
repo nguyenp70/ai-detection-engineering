@@ -1,0 +1,46 @@
+title: LSASS Opened With Memory Read Access
+id: 40b3b3cf-fea3-4557-a424-c2836402b60d
+status: experimental
+description: >
+  Detects a process opening lsass.exe with access rights that allow reading its memory, which
+  is how credential dumpers such as procdump and Mimikatz get password hashes and tickets.
+  Any access mask that includes PROCESS_VM_READ (0x0010) matches. A small set of Windows,
+  Microsoft Defender Antivirus and Defender for Endpoint processes are excluded.
+references:
+  - https://attack.mitre.org/techniques/T1003/001/
+  - https://learn.microsoft.com/en-us/windows/win32/procthread/process-security-and-access-rights
+author: Phillip Nguyen
+date: 2026-12-05
+tags:
+  - attack.credential-access
+  - attack.t1003.001
+logsource:
+  category: process_access
+  product: windows
+detection:
+  selection:
+    TargetImage|endswith: '\lsass.exe'
+    # PROCESS_VM_READ is bit 0x10, the low bit of the second hex digit from the right, so
+    # that digit is odd. Sysmon logs the mask in hex, for example 0x1010 or 0x1fffff.
+    GrantedAccess|re|i: '^0x[0-9a-f]*[13579bdf][0-9a-f]$'
+  filter_os:
+    SourceImage:
+      - 'C:\Windows\System32\svchost.exe'
+      - 'C:\Windows\System32\wininit.exe'
+      - 'C:\Windows\System32\csrss.exe'
+      - 'C:\Windows\System32\services.exe'
+      - 'C:\Windows\System32\wbem\WmiPrvSE.exe'
+  filter_defender:
+    SourceImage|startswith: 'C:\ProgramData\Microsoft\Windows Defender\Platform\'
+    SourceImage|endswith: '\MsMpEng.exe'
+  filter_defender_fixed_path:
+    SourceImage:
+      # Older Defender Antivirus installs run the engine from Program Files.
+      - 'C:\Program Files\Windows Defender\MsMpEng.exe'
+      # Defender for Endpoint sensor.
+      - 'C:\Program Files\Windows Defender Advanced Threat Protection\MsSense.exe'
+  condition: selection and not 1 of filter_*
+falsepositives:
+  - EDR, antivirus and backup agents other than Defender. Add them to a filter after confirming the binary path and signer.
+  - Monitoring and inventory tools that read process memory. Any mask with PROCESS_VM_READ matches, so expect more of these than with a fixed list of masks.
+level: high

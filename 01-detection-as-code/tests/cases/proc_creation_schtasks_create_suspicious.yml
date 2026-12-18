@@ -1,0 +1,40 @@
+# Synthetic events for rules/proc_creation_schtasks_create_suspicious.yml
+match:
+  - Image: 'C:\Windows\System32\schtasks.exe'
+    OriginalFileName: 'schtasks.exe'
+    CommandLine: 'schtasks /create /sc onlogon /tn Updater /tr "C:\Users\bob\AppData\Roaming\upd.exe"'
+  - Image: 'C:\Windows\System32\schtasks.exe'
+    OriginalFileName: 'schtasks.exe'
+    CommandLine: 'schtasks.exe /Create /SC MINUTE /MO 30 /TN "EdgeUpdateTaskCore" /TR "powershell -w hidden -enc ZQBjAGgAbwAgAGgAaQA=" /F'
+  - # Dash form of /create.
+    Image: 'C:\Windows\System32\schtasks.exe'
+    OriginalFileName: 'schtasks.exe'
+    CommandLine: 'schtasks -create -sc onlogon -tn Sync -tr "C:\ProgramData\sync\s.exe"'
+  - # Dash form, mixed with slash switches.
+    Image: 'C:\Windows\System32\schtasks.exe'
+    OriginalFileName: 'schtasks.exe'
+    CommandLine: 'schtasks.exe -Create /SC DAILY /TN Cleanup /TR "cmd /c del C:\Users\Public\*.tmp"'
+  - # XML import from a user-writable folder. Caught only through the file path.
+    Image: 'C:\Windows\System32\schtasks.exe'
+    OriginalFileName: 'schtasks.exe'
+    CommandLine: 'schtasks /create /tn Updater /xml C:\Users\Public\task.xml'
+no_match:
+  - Image: 'C:\Windows\System32\schtasks.exe'
+    OriginalFileName: 'schtasks.exe'
+    CommandLine: 'schtasks /query /fo list'
+  - # Task action runs from Program Files.
+    Image: 'C:\Windows\System32\schtasks.exe'
+    OriginalFileName: 'schtasks.exe'
+    CommandLine: 'schtasks /create /tn Backup /tr "C:\Program Files\BackupTool\backup.exe" /sc daily'
+  - # Suspicious-looking task path, but running an existing task, not creating one.
+    Image: 'C:\Windows\System32\schtasks.exe'
+    OriginalFileName: 'schtasks.exe'
+    CommandLine: 'schtasks /run /tn "\Temp\cleanup"'
+  - # Dash form, but the action runs from Program Files.
+    Image: 'C:\Windows\System32\schtasks.exe'
+    OriginalFileName: 'schtasks.exe'
+    CommandLine: 'schtasks -create -tn Backup -tr "C:\Program Files\BackupTool\backup.exe" -sc daily'
+  - # Known gap: XML import with the action hidden in the file and a clean file path.
+    Image: 'C:\Windows\System32\schtasks.exe'
+    OriginalFileName: 'schtasks.exe'
+    CommandLine: 'schtasks /create /tn Updater /xml C:\Tasks\task.xml'

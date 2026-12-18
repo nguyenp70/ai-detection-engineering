@@ -1,0 +1,49 @@
+# Synthetic events for rules/proc_creation_net_group_member_add.yml
+match:
+  - Image: 'C:\Windows\System32\net.exe'
+    OriginalFileName: 'net.exe'
+    CommandLine: 'net localgroup administrators bob /add'
+  - Image: 'C:\Windows\System32\net1.exe'
+    OriginalFileName: 'net1.exe'
+    CommandLine: 'C:\Windows\system32\net1 group "Domain Admins" eve /ADD /domain'
+  - # Abbreviated /add switch, group name with a space.
+    Image: 'C:\Windows\System32\net.exe'
+    OriginalFileName: 'net.exe'
+    CommandLine: 'net localgroup "Remote Desktop Users" svc_tmp /ad'
+  - # Renamed binary, caught by OriginalFileName. Upper case, abbreviated /add and /domain.
+    Image: 'C:\Users\Public\n.exe'
+    OriginalFileName: 'net1.exe'
+    CommandLine: 'n.exe GROUP "Enterprise Admins" eve /AD /DO'
+  - # Quoted full path to net.exe.
+    Image: 'C:\Windows\System32\net.exe'
+    OriginalFileName: 'net.exe'
+    CommandLine: '"C:\Windows\system32\net.exe" localgroup Administrators THESHIRE\eve /add'
+  - # Known false positive: creating an empty group has the same shape. See falsepositives.
+    Image: 'C:\Windows\System32\net.exe'
+    OriginalFileName: 'net.exe'
+    CommandLine: 'net localgroup helpdesk_tmp /add'
+no_match:
+  - # Lists group members, no change.
+    Image: 'C:\Windows\System32\net.exe'
+    OriginalFileName: 'net.exe'
+    CommandLine: 'net localgroup administrators'
+  - # Domain group lookup. Covered by net_domain_account_discovery.
+    Image: 'C:\Windows\System32\net.exe'
+    OriginalFileName: 'net.exe'
+    CommandLine: 'net group "Domain Admins" /domain'
+  - # Removes a member.
+    Image: 'C:\Windows\System32\net.exe'
+    OriginalFileName: 'net.exe'
+    CommandLine: 'net localgroup administrators bob /delete'
+  - # Creates an account. Covered by net_user_add.
+    Image: 'C:\Windows\System32\net.exe'
+    OriginalFileName: 'net.exe'
+    CommandLine: 'net user bob Synth3tic!Pass /add'
+  - # Member name starts with "ad", but there is no /ad switch.
+    Image: 'C:\Windows\System32\net.exe'
+    OriginalFileName: 'net.exe'
+    CommandLine: 'net group "Domain Admins" adam /domain'
+  - # Group command passed as text to another program.
+    Image: 'C:\Windows\System32\cmd.exe'
+    OriginalFileName: 'Cmd.Exe'
+    CommandLine: 'cmd.exe /c echo net localgroup administrators bob /add'

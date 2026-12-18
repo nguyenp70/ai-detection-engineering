@@ -1,0 +1,36 @@
+title: Process Memory Dump via Comsvcs.dll
+id: eabadd37-dc1c-4695-bd79-de9f5bb1bf1b
+status: experimental
+description: >
+  Detects rundll32 calling the MiniDump export of comsvcs.dll, by name or by its ordinal #24,
+  including spellings with a sign or leading zeros such as #+24 or #024. This built-in technique is commonly used to dump LSASS without dropping a tool. It does not
+  catch a renamed copy of comsvcs.dll.
+references:
+  - https://attack.mitre.org/techniques/T1003/001/
+  - https://attack.mitre.org/techniques/T1218/011/
+author: Phillip Nguyen
+date: 2026-12-05
+modified: 2026-12-15
+tags:
+  - attack.credential-access
+  - attack.t1003.001
+  - attack.defense-evasion
+  - attack.t1218.011
+logsource:
+  category: process_creation
+  product: windows
+detection:
+  selection_img:
+    - Image|endswith: '\rundll32.exe'
+    - OriginalFileName: 'RUNDLL32.EXE'
+  selection_dll:
+    CommandLine|contains: 'comsvcs'
+  selection_export:
+    - CommandLine|contains: 'minidump'
+    # The trailing group keeps other ordinals such as #240 out. It is a word boundary
+    # spelled out, because \b cannot be translated to Lucene; the matches are the same.
+    - CommandLine|re: '#[+-]?0*24([^0-9A-Za-z_]|$)'
+  condition: all of selection_*
+falsepositives:
+  - Rare. Possible during authorized troubleshooting of a crashing process.
+level: high
