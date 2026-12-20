@@ -55,7 +55,7 @@ pull request touches rules/
 
 ### Fail-closed rules
 - A rule with no unit test fails stage 3.
-- A rule over its false-positive budget fails stage 5. Default budget: 0 hits on the benign baseline unless the rule file documents a higher number and why.
+- A rule over its false-positive budget fails stage 5. Default budget: 0 hits on each benign baseline unless the budget file (`tests/fp_budget.yml` in project 01) gives a higher number and why. A rule whose hits rise above its hits on `main` also fails, unless the same pull request raises its budget.
 - A rule that does not fire on its replay dataset fails stage 4.
 
 ### Pipeline security settings

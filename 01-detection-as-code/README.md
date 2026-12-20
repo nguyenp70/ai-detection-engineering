@@ -60,15 +60,15 @@ One session is about 2-3 hours. Total: 12-17 sessions.
 
 ### M6: CI gates (2 sessions)
 - [x] Create the GitHub repo.
-- [ ] Turn on branch protection for `main`: required status checks, no direct pushes, human approval.
-- [ ] Add `.github/workflows/ci.yml` with these jobs, each one failing the build when it fails:
+- [ ] Turn on branch protection for `main`: required status checks, no direct pushes, human approval. Done by hand in GitHub settings; the checks to require are listed under [Required checks](#required-checks).
+- [x] Add `.github/workflows/ci.yml` with these jobs, each one failing the build when it fails:
   - [x] validate: schema (pySigma parse), unique UUIDs, ATT&CK tags, required fields
-  - [ ] validate: pySigma's bundled validators. Not enabled yet. Its `attacktag` validator (pySigma 2.5.0) loads the latest ATT&CK release; it rejected `attack.defense-evasion` and `attack.t1070.001` until the rules were retagged for ATT&CK 20.1, and pointed at the pinned 20.1 bundle it now passes every rule.
+  - [x] validate: pySigma's bundled validators. All 32 validators of pySigma 2.5.0 run on every rule, with none disabled, configured or excluded (`tests/sigma_validators.yml`). The `attacktag` validator reads the pinned ATT&CK 20.1 bundle instead of downloading the latest release. No rule had an issue.
   - [x] compile: build all backends and diff against golden files
   - [x] unit tests and replay tests, with all 14 OTRF recordings downloaded and no test skipped
-  - [ ] false-positive gate: per-rule hit budget on the benign baseline, with no regression versus `main`. Today CI only checks that the committed `reports/fp_report.*` matches a fresh run.
+  - [x] false-positive gate: per-rule hit budget on both benign baselines (`tests/fp_budget.yml`), with no regression versus `main` (`scripts/fp_gate.py`). See [False-positive gate](#false-positive-gate).
   - [x] supply chain: `pip-audit`
-  - [ ] supply chain: a secret scan (for example gitleaks), Dependabot for deps and Actions
+  - [x] supply chain: a secret scan (gitleaks), Dependabot for project 01's pip requirements and for the Actions
 - [x] Rule: a rule with no unit test fails CI.
 - [x] Set workflow `permissions:` to read-only by default, pin third-party Actions to commit SHAs, and use `pull_request` (never `pull_request_target`).
 - [x] Add a README badge.
@@ -162,27 +162,69 @@ python -m pytest -q
 
 [`.github/workflows/ci.yml`](../.github/workflows/ci.yml) runs on every push and pull request, on Python 3.12 with `requirements.txt` and the project installed as in [Run it](#run-it). Any failing step fails the run. Project 02 is not built.
 
-Job `test` (rules, build and tests):
+Job `Rules, build and tests`:
 
 1. Restore the cached OTRF zips and ATT&CK bundle, then run `python scripts/fetch_datasets.py`. It downloads any missing zip from the pinned commit over HTTPS, checks the SHA-256 of every zip (cached or downloaded) and every unzipped JSON against `tests/replay.yml`, and fails on a mismatch. It does the same for the ATT&CK STIX bundle pinned in `tests/attack_stix.yml` (about 55 MB). The zip cache (about 3.3 MB) is keyed on the hash of `tests/replay.yml`, the bundle cache on the hash of `tests/attack_stix.yml`.
-2. Validate rules: the rule checks in `tests/test_rule_cases.py` (pySigma parse, id, unique ids, description, level, false-positive note, ATT&CK tactic and technique tags, a case file for every rule), the `tests/replay.yml` entry checks in `tests/test_replay.py`, and the checks of every ATT&CK tag against the pinned bundle in `tests/test_coverage.py` (the project's own check, and pySigma's `attacktag` validator pointed at the same file).
+2. Validate rules: the rule checks in `tests/test_rule_cases.py` (pySigma parse, id, unique ids, description, level, false-positive note, ATT&CK tactic and technique tags, a case file for every rule, and [pySigma's bundled validators](#pysigma-validators)), the `tests/replay.yml` entry checks in `tests/test_replay.py`, and the checks of every ATT&CK tag against the pinned bundle in `tests/test_coverage.py` (the project's own check, and pySigma's `attacktag` validator pointed at the same file).
 3. `python -m dac build`, then `diff -r build tests/golden`.
 4. `python -m pytest -q -rs --junitxml=test-results/pytest.xml`. This includes `test_committed_report_matches_a_fresh_run` and `test_committed_matrix_matches_a_fresh_run`, so a stale `reports/fp_report.*`, `reports/attack_coverage.md` or `reports/attack_navigator_layer.json` fails CI.
 5. Fail if any test was skipped: the step reads the JUnit XML and fails when `skipped` is above 0 or no test ran. It prints the counts as a `pytest counts` notice on the run page. The dataset tests are the only ones that skip, so this proves the replay and false-positive tests ran.
-6. Upload the `dac-reports` artifact, also when an earlier step failed: `reports/` (the false-positive and precision report, the ATT&CK coverage table and Navigator layer, schema and baseline notes), `build/` (the compiled queries) and `test-results/pytest.xml`.
+6. [False-positive gate](#false-positive-gate): fetch `main`, then `python scripts/fp_gate.py --base-ref origin/main`.
+7. Upload the `dac-reports` artifact, also when an earlier step failed: `reports/` (the false-positive and precision report, the ATT&CK coverage table and Navigator layer, schema and baseline notes), `build/` (the compiled queries) and `test-results/pytest.xml`.
 
-Job `audit`: `pip-audit -r requirements.txt`.
+Job `Dependency audit`: `pip-audit -r requirements.txt`.
+
+Job `Secret scan`: [gitleaks-action](https://github.com/gitleaks/gitleaks-action) v3.0.0, which runs gitleaks 8.24.3 on the commits of the push or pull request (full-depth checkout). It needs no stored secret: `GITHUB_TOKEN` is the automatic per-run token, used read-only to list a pull request's commits, and PR comments are turned off. The action needs no license key for a repository owned by a personal account, as this one is. If the repository moves to an organization, the action needs a free `GITLEAKS_LICENSE` key from gitleaks.io. The action's own code is under the Gitleaks-Action end-user license, not an open-source one. The full history had no findings with gitleaks 8.24.3 when the job was added.
 
 The coverage reports in the artifact are the ATT&CK coverage matrix (`reports/attack_coverage.md` and the Navigator layer) and the replay results: `reports/fp_report.md` lists, per rule, the attack hits on the replay recordings, the benign hits and precision, and `test-results/pytest.xml` shows which rule passed on which recording. Code coverage is not measured.
 
-The workflow token is read-only (`contents: read`), checkout does not keep credentials, no secrets are used, and the trigger is `pull_request`, never `pull_request_target`. Third-party actions are pinned to full commit SHAs with the release tag in a comment.
+The workflow token is read-only (`contents: read`; the secret scan job adds `pull-requests: read`), checkout does not keep credentials, no stored secrets are used, and the trigger is `pull_request`, never `pull_request_target`. Third-party actions are pinned to full commit SHAs with the release tag in a comment.
 
-To run the same checks locally:
+### pySigma validators
+
+`tests/sigma_validators.yml` is a pySigma validator configuration (the format `sigma check --validation-config` reads). It turns on every validator installed with pySigma 2.5.0 (32 of them) and disables, configures and excludes none, and every rule passes all of them. `test_pysigma_validator_config_runs_every_bundled_validator` fails if one is disabled or excluded, so an exception means changing that test as well as the config, with the reason written in the config and here. `test_pysigma_bundled_validators_catch_a_bad_rule` checks that the validators see the rule files, using a copy of a rule with a duplicate tag and a short file name.
+
+Two validators load MITRE data, which by default is downloaded from the latest release:
+
+- `attacktag` runs against the ATT&CK 20.1 bundle pinned in `tests/attack_stix.yml`, in `tests/test_coverage.py::test_pysigma_attack_tag_validator_accepts_every_rule`, so a new ATT&CK release cannot change the result. It rejected `attack.defense-evasion` and `attack.t1070.001` before the rules were retagged for ATT&CK 20.1.
+- `d3_fendtag` downloads MITRE D3FEND only for a rule with a `d3fend.*` tag. No rule has one, and the test makes that download fail rather than fetch unpinned data.
+
+### False-positive gate
+
+`scripts/fp_gate.py` measures every rule on both benign baselines with `scripts/fp_report.py` (default seed and fleet, nothing written) and fails when, for any rule and baseline:
+
+- the hits are over the rule's budget in `tests/fp_budget.yml`, or
+- the hits are above the rule's hits in the committed `reports/fp_report.json` on `main`, and this change did not raise that rule's budget for that baseline.
+
+Decisions:
+
+- **Where the budgets come from.** Each budget is the rule's measured hits in `reports/fp_report.json` at commit `e5f3acd`, the report on `main` when the gate was added. No number was estimated, and there is no headroom. `tests/test_fp_gate.py::test_every_budget_equals_the_measured_hits` checks that each listed budget equals the committed count.
+- **How they are stored.** One YAML file, `tests/fp_budget.yml`, next to the other test expectations (`tests/replay.yml`, `tests/attack_labels.yml`), so a budget change is one reviewable diff and the rule files stay plain Sigma. A rule or baseline with no entry has a budget of 0, the default in [pipeline-design.md](../docs/pipeline-design.md). Every entry needs a `reason`, and the gate refuses entries with no reason, negative or fractional numbers, unknown keys, all-zero budgets, or a rule that does not exist.
+- **Which baselines are gated.** Both: baseline A (the non-attack events of all 14 OTRF recordings) and baseline B (the synthetic generator). The gate fails if baseline A is not measured on every recording. 15 rules have a baseline B budget above 0, one rule (`win_security_audit_log_cleared`) also has a baseline A budget of 4 (the lab's own log clears), and `proc_creation_comsvcs_minidump` has no entry.
+- **How "versus main" is computed.** The reference is the committed `reports/fp_report.json` on `main`, read with `git show origin/main:...` after a shallow fetch of `main`. CI on `main` checks that file against a fresh run (`test_committed_report_matches_a_fresh_run`), so it is main's measured numbers without running main's code. The budgets on `main` are read the same way; before `tests/fp_budget.yml` existed on `main`, they count as 0.
+- **How a deliberate increase is approved.** Raise the rule's budget in `tests/fp_budget.yml` in the same pull request and update its reason. The budget change is part of the diff the human reviewer approves. A budget left above the count, for example after tuning lowers the hits, does not allow a later increase: the hits on `main` still apply until the budget is raised again.
+
+The gate was shown failing: replacing the tuned whoami rule with its pre-tuning version (`reports/tuning/proc_creation_whoami_privilege_discovery.before.yml`) gives 559 hits on baseline B against a budget of 67, and `python scripts/fp_gate.py` exits 1. `test_gate_fails_when_a_rule_goes_over_its_budget` runs the same case, and the other tests in `tests/test_fp_gate.py` raise single counts in a copy of the committed report.
+
+### Dependabot
+
+`.github/dependabot.yml` opens weekly update pull requests for project 01's `requirements.txt` (pip) and for the actions in `.github/workflows/` (github-actions). Dependabot updates a SHA-pinned action's SHA and the release tag in its comment together, so the pins stay current. Each update pull request runs CI, so the golden-file, replay, false-positive and audit gates decide whether it can merge. Project 02's requirements are not included: CI does not install or test project 02, so an update pull request for it would pass CI without any of its tests running. It should be added when CI builds project 02.
+
+### Required checks
+
+For branch protection on `main`, require these status checks (the job names in the workflow):
+
+- `Rules, build and tests`
+- `Dependency audit`
+- `Secret scan`
+
+### Run the checks locally
 
 ```bash
 python scripts/fetch_datasets.py
 python -m dac build && diff -r build tests/golden
 python -m dac coverage && git diff --exit-code reports/
 python -m pytest -q -rs      # the summary must show no "skipped"
+python scripts/fp_gate.py --base-ref origin/main
 pip-audit -r requirements.txt
 ```
