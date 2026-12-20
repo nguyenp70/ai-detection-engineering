@@ -1,0 +1,23 @@
+# pySigma validator configuration, in the format of SigmaValidator.from_yaml (the same format as
+# `sigma check --validation-config`). tests/test_rule_cases.py runs it on every rule in CI's
+# validate step, and any issue fails the build.
+#
+# Every validator bundled with pySigma 2.5.0 runs (32 of them), none is configured, and no rule
+# is excluded: all 16 rules pass all of them.
+#
+# Data the validators load, and how it is pinned:
+# - attacktag checks attack.* tags against MITRE ATT&CK. By default it downloads the latest
+#   release; the tests point it at the Enterprise ATT&CK 20.1 bundle pinned in
+#   tests/attack_stix.yml instead (tests/test_coverage.py), so a new ATT&CK release cannot break
+#   or change CI.
+# - d3_fendtag would download the latest MITRE D3FEND release when a rule has a d3fend.* tag.
+#   No rule has one, and the test makes that download fail instead of fetching unpinned data.
+#
+# To disable a validator, add "-<name>" under validators; to skip one for one rule, add
+# "<rule id>: [<name>]" under exclusions; to configure one, add "<name>: {...}" under config.
+# Each needs its reason in a comment here and in the CI section of README.md, and
+# test_pysigma_bundled_validators_accept_every_rule must be changed to allow it.
+validators:
+  - all
+exclusions: {}
+config: {}

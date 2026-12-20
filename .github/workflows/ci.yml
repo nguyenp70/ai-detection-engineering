@@ -59,6 +59,8 @@ jobs:
           tests/test_rule_cases.py::test_rule_metadata
           tests/test_rule_cases.py::test_rule_ids_are_unique
           tests/test_rule_cases.py::test_every_rule_has_a_case_file_and_no_case_is_orphaned
+          tests/test_rule_cases.py::test_pysigma_validator_config_runs_every_bundled_validator
+          tests/test_rule_cases.py::test_pysigma_bundled_validators_accept_every_rule
           tests/test_replay.py::test_replay_file_lists_every_rule
           tests/test_replay.py::test_rule_entry
           tests/test_coverage.py::test_rule_tags_are_valid_in_the_pinned_attack_version
@@ -86,6 +88,14 @@ jobs:
           if counts["tests"] == 0 or counts["skipped"] > 0:
               print(f"::error title=Skipped tests::{counts['skipped']} of {counts['tests']} tests skipped")
               sys.exit(1)
+
+      # Per-rule hit budgets in tests/fp_budget.yml, and no rule above its hits in the committed
+      # reports/fp_report.json on main unless this change raises its budget. The checkout is
+      # shallow, so fetch main's tip (public repo, no credentials needed).
+      - name: False-positive gate
+        run: |
+          git fetch --no-tags --depth=1 origin +refs/heads/main:refs/remotes/origin/main
+          python scripts/fp_gate.py --base-ref origin/main
 
       - name: Upload reports
         if: always()
@@ -118,3 +128,26 @@ jobs:
 
       - name: pip-audit
         run: pip-audit -r requirements.txt
+
+  secrets:
+    name: Secret scan
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    # gitleaks-action reads a pull request's commit list through the API. PR comments are off,
+    # so the token stays read-only.
+    permissions:
+      contents: read
+      pull-requests: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      # Scans the commits of the push or pull request with the gitleaks version the action pins
+      # (8.24.3). A repository owned by a personal account needs no license key, and
+      # GITHUB_TOKEN is the automatic per-run token, not a stored secret.
+      - uses: gitleaks/gitleaks-action@e0c47f4f8be36e29cdc102c57e68cb5cbf0e8d1e # v3.0.0
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GITLEAKS_ENABLE_COMMENTS: "false"

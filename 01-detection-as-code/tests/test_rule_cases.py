@@ -16,7 +16,11 @@ from typing import Any
 import duckdb
 import pytest
 import yaml
+from sigma.collection import SigmaCollection
+from sigma.data import mitre_d3fend
+from sigma.plugins import InstalledSigmaPlugins
 from sigma.rule import SigmaRule
+from sigma.validation import SigmaValidator
 
 from dac.compile import compile_rule_file
 from dac.events import EVENT_ID_COLUMN, load_events, schema_key
@@ -26,6 +30,8 @@ PROJECT_DIR = Path(__file__).resolve().parent.parent
 RULES_DIR = PROJECT_DIR / "rules"
 CASES_DIR = Path(__file__).resolve().parent / "cases"
 RULE_FILES = sorted(RULES_DIR.glob("*.yml"))
+VALIDATOR_CONFIG = Path(__file__).resolve().parent / "sigma_validators.yml"
+ATTACK_TAG_VALIDATOR = "attacktag"
 MIN_EVENTS_PER_SIDE = 2
 
 ATTACK_TACTICS = {
@@ -60,6 +66,55 @@ def test_rule_metadata(rule_path: Path) -> None:
     assert any(tag in ATTACK_TACTICS for tag in attack_tags), "rule needs an ATT&CK tactic tag"
     assert any(TECHNIQUE_TAG.match(tag) for tag in attack_tags), "rule needs an ATT&CK technique tag"
     assert len(compile_rule_file(rule_path, "events")) == 1
+
+
+def _configured_validators() -> tuple[SigmaValidator, dict[str, type]]:
+    """The validators set up by tests/sigma_validators.yml, and every installed validator by name."""
+    installed = InstalledSigmaPlugins.autodiscover().validators
+    with VALIDATOR_CONFIG.open(encoding="utf-8") as handle:
+        return SigmaValidator.from_dict(yaml.safe_load(handle), installed), installed
+
+
+def _validation_issues(rules_dir: Path, monkeypatch: pytest.MonkeyPatch) -> list[str]:
+    """Issues from every configured validator except attacktag, which needs the ATT&CK bundle."""
+
+    def no_unpinned_download() -> None:
+        raise AssertionError("a d3fend tag would make pySigma download the latest D3FEND release")
+
+    monkeypatch.setattr(mitre_d3fend, "_get_cached_data", no_unpinned_download)
+    validator, installed = _configured_validators()
+    validator.validators = {v for v in validator.validators if type(v) is not installed[ATTACK_TAG_VALIDATOR]}
+    issues = validator.validate_rules(SigmaCollection.load_ruleset([rules_dir]))
+    return [f"{type(issue).__name__}: {issue}" for issue in issues]
+
+
+def test_pysigma_validator_config_runs_every_bundled_validator() -> None:
+    """No bundled validator is disabled, configured or excluded for a rule without a reason.
+
+    Changing this means editing tests/sigma_validators.yml and README.md with the reason.
+    """
+    validator, installed = _configured_validators()
+    assert {type(v) for v in validator.validators} == set(installed.values())
+    assert ATTACK_TAG_VALIDATOR in installed
+    assert not any(validator.exclusions.values())
+
+
+def test_pysigma_bundled_validators_accept_every_rule(monkeypatch: pytest.MonkeyPatch) -> None:
+    """pySigma's bundled validators find no issue in any rule.
+
+    attacktag runs against the pinned ATT&CK bundle in
+    tests/test_coverage.py::test_pysigma_attack_tag_validator_accepts_every_rule.
+    """
+    assert _validation_issues(RULES_DIR, monkeypatch) == []
+
+
+def test_pysigma_bundled_validators_catch_a_bad_rule(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """The validators see the rule files, so a defect in one is reported."""
+    rule = yaml.safe_load(RULE_FILES[0].read_text(encoding="utf-8"))
+    rule["tags"].append(rule["tags"][0])
+    (tmp_path / "bad.yml").write_text(yaml.safe_dump(rule), encoding="utf-8")
+    kinds = {issue.split(":")[0] for issue in _validation_issues(tmp_path, monkeypatch)}
+    assert kinds == {"DuplicateTagIssue", "FilenameLengthIssue"}
 
 
 def test_rule_ids_are_unique() -> None:

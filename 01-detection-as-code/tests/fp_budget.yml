@@ -1,0 +1,80 @@
+# False-positive budget per rule, checked by scripts/fp_gate.py in CI.
+#
+# Each budget is the most hits a rule may have on a benign baseline, with fp_report.py's default
+# seed and fleet:
+#   baseline_a: OTRF replay recordings minus the attack events (all 14 recordings)
+#   baseline_b: synthetic benign events from dac.benign
+# A rule or baseline not listed here has a budget of 0 (docs/pipeline-design.md). Every entry
+# needs a reason.
+#
+# Where the numbers come from: each value is the rule's measured hits in reports/fp_report.json
+# when the gate was added (commit e5f3acd), so every budget equals today's count, with no
+# headroom. The reasons name the benign behaviors behind the hits; reports/benign_baselines.md
+# describes each one.
+#
+# To approve an increase, raise the rule's budget here in the same pull request as the change
+# that adds the hits, and say why in its reason. The gate also fails when a rule's hits rise above
+# its hits on main and its budget was not raised, so a budget left above the count after tuning
+# cannot hide a later regression.
+rules:
+  proc_access_lsass_memory_read:
+    baseline_b: 221
+    reason: >
+      The daily software inventory agent reads lsass modules with 0x1410 (206 hits) and the
+      server backup agent opens lsass with 0x1fffff (15).
+  proc_creation_certutil_download_decode:
+    baseline_b: 8
+    reason: >
+      An installer decodes a Base64 payload with certutil (6 hits) and admins fetch a CRL with
+      -urlcache (2).
+  proc_creation_mshta_remote_or_inline_script:
+    baseline_b: 42
+    reason: Legacy intranet HTA apps started from a URL or a file share (42 hits).
+  proc_creation_net_domain_account_discovery:
+    baseline_b: 170
+    reason: Help desk staff look up colleagues with net user <name> /domain (170 hits).
+  proc_creation_net_group_member_add:
+    baseline_b: 4
+    reason: Admins grant Remote Desktop Users membership with net localgroup (4 hits).
+  proc_creation_net_user_add:
+    baseline_b: 2
+    reason: A server provisioning script creates a local service account (2 hits).
+  proc_creation_office_spawn_script_host:
+    baseline_b: 21
+    reason: A finance Excel macro copies an export with cmd.exe /c copy (21 hits).
+  proc_creation_powershell_encoded_command:
+    baseline_b: 114
+    reason: A server management agent runs encoded PowerShell health checks as SYSTEM (114 hits).
+  proc_creation_reg_save_credential_hives:
+    baseline_b: 33
+    reason: The nightly system-state backup saves the SYSTEM and SOFTWARE hives (33 hits).
+  proc_creation_schtasks_create_suspicious:
+    baseline_b: 18
+    reason: >
+      A per-user updater creates its task from AppData (16 hits) and admins create a maintenance
+      task that wraps PowerShell (2).
+  proc_creation_wevtutil_clear_log:
+    baseline_b: 3
+    reason: A re-imaged workstation's setup script clears the event logs (3 hits).
+  proc_creation_whoami_privilege_discovery:
+    baseline_b: 67
+    reason: >
+      After tuning (559 to 67 hits, reports/fp_report.md): the finance logon script runs whoami
+      inside a for /f loop, which the logon-script filter does not cover (43 hits), and IT staff
+      troubleshoot with whoami /all, /priv or /groups (24).
+  proc_creation_wmic_process_create:
+    baseline_b: 4
+    reason: A legacy server script starts a process through wmic process call create (4 hits).
+  registry_set_run_key_suspicious_value:
+    baseline_b: 80
+    reason: >
+      Per-user apps in AppData rewrite their Run value on install or update (77 hits) and an
+      agent in ProgramData adds a Run value (3).
+  win_security_audit_log_cleared:
+    baseline_a: 4
+    baseline_b: 1
+    reason: >
+      Baseline A: the OTRF lab cleared the Security log before 4 of the 14 recordings, one 1102
+      event each (lab_housekeeping in tests/replay.yml). Baseline B: the re-imaged workstation's
+      setup script clears the Security log (1 hit). Both are correct detections of a benign log
+      clear.
