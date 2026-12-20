@@ -1,0 +1,111 @@
+# CI for project 01 (01-detection-as-code). Project 02 is not built here.
+# Third-party actions are pinned to full commit SHAs; the comment gives the release tag.
+name: CI
+
+on:
+  push:
+  pull_request:
+
+# Read-only token for every job; nothing here writes to the repository.
+permissions:
+  contents: read
+
+defaults:
+  run:
+    working-directory: 01-detection-as-code
+
+jobs:
+  test:
+    name: Rules, build and tests
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version-file: 01-detection-as-code/.python-version
+          cache: pip
+          cache-dependency-path: 01-detection-as-code/requirements.txt
+
+      - name: Install requirements and the project
+        run: |
+          python -m pip install -r requirements.txt
+          python -m pip install --no-deps -e .
+
+      # Only the zips are cached (about 3.3 MB). fetch_datasets.py checks the SHA-256 of a
+      # cached zip as well as a downloaded one, so a bad cache entry fails the run.
+      - name: Restore cached OTRF recordings
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: 01-detection-as-code/data/*.zip
+          key: otrf-zips-${{ hashFiles('01-detection-as-code/tests/replay.yml') }}
+
+      - name: Download and verify the OTRF recordings
+        run: python scripts/fetch_datasets.py
+
+      - name: Validate rules
+        run: >-
+          python -m pytest -q
+          tests/test_rule_cases.py::test_rule_metadata
+          tests/test_rule_cases.py::test_rule_ids_are_unique
+          tests/test_rule_cases.py::test_every_rule_has_a_case_file_and_no_case_is_orphaned
+          tests/test_replay.py::test_replay_file_lists_every_rule
+          tests/test_replay.py::test_rule_entry
+
+      - name: Build all backends and compare with tests/golden
+        run: |
+          python -m dac build
+          diff -r build tests/golden
+
+      - name: Run pytest
+        run: python -m pytest -q -rs --junitxml=test-results/pytest.xml
+
+      # The dataset tests skip when a recording is missing. In CI every recording is
+      # downloaded, so any skipped test means the replay or false-positive checks did not run.
+      - name: Fail if any test was skipped
+        shell: python
+        run: |
+          import sys
+          import xml.etree.ElementTree as ET
+
+          suite = ET.parse("test-results/pytest.xml").getroot().find("testsuite")
+          counts = {key: int(suite.get(key)) for key in ("tests", "failures", "errors", "skipped")}
+          print("::notice title=pytest counts::" + ", ".join(f"{key}={value}" for key, value in counts.items()))
+          if counts["tests"] == 0 or counts["skipped"] > 0:
+              print(f"::error title=Skipped tests::{counts['skipped']} of {counts['tests']} tests skipped")
+              sys.exit(1)
+
+      - name: Upload reports
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: dac-reports
+          path: |
+            01-detection-as-code/reports/
+            01-detection-as-code/build/
+            01-detection-as-code/test-results/
+          if-no-files-found: warn
+
+  audit:
+    name: Dependency audit
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version-file: 01-detection-as-code/.python-version
+          cache: pip
+          cache-dependency-path: 01-detection-as-code/requirements.txt
+
+      - name: Install requirements
+        run: python -m pip install -r requirements.txt
+
+      - name: pip-audit
+        run: pip-audit -r requirements.txt

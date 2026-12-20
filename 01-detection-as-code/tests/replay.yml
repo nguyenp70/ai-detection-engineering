@@ -1,5 +1,7 @@
 # Replay expectations: each rule run against OTRF Security-Datasets recordings in data/.
 #
+# source: the pinned OTRF/Security-Datasets commit the recordings come from. A zip's URL is
+#   `source` followed by its `path`. scripts/fetch_datasets.py downloads from there.
 # datasets: the recordings, from OTRF/Security-Datasets (MIT license) at commit
 #   d9d40ef123d2c87d5d3df28c96bcab4f0faccc87. `file` is the JSON inside the zip, in data/.
 #   `simulates` is the ATT&CK technique OTRF maps the recording to. Download steps and
@@ -20,6 +22,8 @@
 # 1102 listings), not copied from rule output. Times are the events' UtcTime, or TimeCreated
 # for the 1102 events, which have no UtcTime (TimeCreated is lab-local time; see
 # reports/schema.md).
+
+source: https://raw.githubusercontent.com/OTRF/Security-Datasets/d9d40ef123d2c87d5d3df28c96bcab4f0faccc87/
 
 datasets:
   empire_shell_reg_dump_sam:

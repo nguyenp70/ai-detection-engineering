@@ -79,7 +79,9 @@ All from [OTRF/Security-Datasets](https://github.com/OTRF/Security-Datasets) (MI
 | `empire_uac_shellapi_fodhelper` | `privilege_escalation/host/` | 712,457 | `b8cc7aae826f5e4aea3ea47b2b6db69b062c39201de8de9621d5081622d3c504` | 12,633,800 | `437b0cd3b4f34371d0dd2395b419e4ad9e61cadffc81ec5d70a5e82f112cdf52` |
 | `empire_persistence_registry_modification_run_keys_elevated_user` | `persistence/host/` | 102,384 | `2809354d679025859d723be3ceb1e2c9f9e5dde2ebec5bbea7c398e165a9b67d` | 2,227,952 | `0dbdf804174d25208341210dbaba6dc0e994e2e5da0a5806540fb543ad42ee6e` |
 
-Each zip holds one JSON file, named like the zip with a recording timestamp appended (the `file` values in `tests/replay.yml`). Download, check and unzip all of them:
+Each zip holds one JSON file, named like the zip with a recording timestamp appended (the `file` values in `tests/replay.yml`).
+
+The quickest way to get all 14 recordings (these 13 and `empire_shell_reg_dump_sam`) is `python scripts/fetch_datasets.py`, which CI also runs. It reads the pinned `source` URL, paths and hashes from `tests/replay.yml`, downloads each missing zip over HTTPS, checks its SHA-256, unzips the JSON and checks that SHA-256 too. A mismatch fails the run, and files already in `data/` are never overwritten. To do the same by hand, download, check and unzip all of them:
 
 ```bash
 cd data

@@ -1,5 +1,7 @@
 # Project 01: Detection-as-Code on DuckDB
 
+[![CI](https://github.com/nguyenp70/ai-detection-engineering/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/nguyenp70/ai-detection-engineering/actions/workflows/ci.yml)
+
 Write detections as Sigma rules in version control, compile them to SQL, test them against attack and benign data, and report coverage and false-positive rates from CI.
 
 ## Why this project
@@ -57,16 +59,19 @@ One session is about 2-3 hours. Total: 12-17 sessions.
 - [x] Add golden-file tests so output changes are visible in review.
 
 ### M6: CI gates (2 sessions)
-- [ ] Create the GitHub repo. Turn on branch protection for `main`: required status checks, no direct pushes, human approval.
+- [x] Create the GitHub repo.
+- [ ] Turn on branch protection for `main`: required status checks, no direct pushes, human approval.
 - [ ] Add `.github/workflows/ci.yml` with these jobs, each one failing the build when it fails:
-  - validate: schema, unique UUIDs, ATT&CK tags, required fields, pySigma checks
-  - compile: build all backends and diff against golden files
-  - unit tests and replay tests
-  - false-positive gate: per-rule hit budget on the benign baseline, with no regression versus `main`
-  - supply chain: `pip-audit`, a secret scan (for example gitleaks), Dependabot for deps and Actions
-- [ ] Rule: a rule with no unit test fails CI.
-- [ ] Set workflow `permissions:` to read-only by default, pin third-party Actions to commit SHAs, and use `pull_request` (never `pull_request_target`).
-- [ ] Add a README badge.
+  - [x] validate: schema (pySigma parse), unique UUIDs, ATT&CK tags, required fields
+  - [ ] validate: pySigma's bundled validators. Not enabled yet: its `attacktag` validator (pySigma 2.5.0) rejects `attack.defense-evasion` and `attack.t1070.001`, which six rules use.
+  - [x] compile: build all backends and diff against golden files
+  - [x] unit tests and replay tests, with all 14 OTRF recordings downloaded and no test skipped
+  - [ ] false-positive gate: per-rule hit budget on the benign baseline, with no regression versus `main`. Today CI only checks that the committed `reports/fp_report.*` matches a fresh run.
+  - [x] supply chain: `pip-audit`
+  - [ ] supply chain: a secret scan (for example gitleaks), Dependabot for deps and Actions
+- [x] Rule: a rule with no unit test fails CI.
+- [x] Set workflow `permissions:` to read-only by default, pin third-party Actions to commit SHAs, and use `pull_request` (never `pull_request_target`).
+- [x] Add a README badge.
 
 ### M7: CD and rule lifecycle (2 sessions)
 - [ ] On merge to `main`, build a versioned bundle of compiled queries plus a changelog, and publish a GitHub Release with checksums and build provenance.
@@ -106,7 +111,7 @@ python -m pytest -q
 python -m dac build
 ```
 
-Tests that need an OTRF recording skip when it is missing, one recording at a time. To run them, download the recordings into `data/` with the steps in [reports/schema.md](reports/schema.md). `tests/replay.yml` lists which recordings each rule is replayed against, and which rules are unit-tested only and why.
+Tests that need an OTRF recording skip when it is missing, one recording at a time. To run them, download the recordings into `data/` with `python scripts/fetch_datasets.py`, which checks every file against its SHA-256 in `tests/replay.yml` (manual steps are in [reports/schema.md](reports/schema.md)). `tests/replay.yml` lists which recordings each rule is replayed against, and which rules are unit-tested only and why.
 
 To measure false positives, run `python scripts/fp_report.py`. It writes [reports/fp_report.md](reports/fp_report.md) and a JSON copy: hits per rule on the two benign baselines (the non-attack part of the OTRF recordings, and synthetic benign events), precision on the attack recordings, and the before and after counts of the tuned rule. [reports/benign_baselines.md](reports/benign_baselines.md) explains both baselines and their limits.
 
@@ -134,4 +139,32 @@ To change the golden files on purpose (after editing a rule, a pipeline or a bac
 python -m dac build --out-dir tests/golden
 # review the changes in tests/golden/ before committing them
 python -m pytest -q
+```
+
+## CI
+
+[`.github/workflows/ci.yml`](../.github/workflows/ci.yml) runs on every push and pull request, on Python 3.12 with `requirements.txt` and the project installed as in [Run it](#run-it). Any failing step fails the run. Project 02 is not built.
+
+Job `test` (rules, build and tests):
+
+1. Restore the cached OTRF zips, then run `python scripts/fetch_datasets.py`. It downloads any missing zip from the pinned commit over HTTPS, checks the SHA-256 of every zip (cached or downloaded) and every unzipped JSON against `tests/replay.yml`, and fails on a mismatch. The cache holds only the zips (about 3.3 MB), keyed on the hash of `tests/replay.yml`.
+2. Validate rules: the rule checks in `tests/test_rule_cases.py` (pySigma parse, id, unique ids, description, level, false-positive note, ATT&CK tactic and technique tags, a case file for every rule) and the `tests/replay.yml` entry checks in `tests/test_replay.py`.
+3. `python -m dac build`, then `diff -r build tests/golden`.
+4. `python -m pytest -q -rs --junitxml=test-results/pytest.xml`. This includes `test_committed_report_matches_a_fresh_run`, so a stale `reports/fp_report.md` or `.json` fails CI.
+5. Fail if any test was skipped: the step reads the JUnit XML and fails when `skipped` is above 0 or no test ran. It prints the counts as a `pytest counts` notice on the run page. The dataset tests are the only ones that skip, so this proves the replay and false-positive tests ran.
+6. Upload the `dac-reports` artifact, also when an earlier step failed: `reports/` (the false-positive and precision report, schema and baseline notes), `build/` (the compiled queries) and `test-results/pytest.xml`.
+
+Job `audit`: `pip-audit -r requirements.txt`.
+
+Until the ATT&CK coverage matrix (M9) exists, the coverage report in the artifact is the replay coverage already measured: `reports/fp_report.md` lists, per rule, the attack hits on the replay recordings, the benign hits and precision, and `test-results/pytest.xml` shows which rule passed on which recording. Code coverage is not measured.
+
+The workflow token is read-only (`contents: read`), checkout does not keep credentials, no secrets are used, and the trigger is `pull_request`, never `pull_request_target`. Third-party actions are pinned to full commit SHAs with the release tag in a comment.
+
+To run the same checks locally:
+
+```bash
+python scripts/fetch_datasets.py
+python -m dac build && diff -r build tests/golden
+python -m pytest -q -rs      # the summary must show no "skipped"
+pip-audit -r requirements.txt
 ```

@@ -1,5 +1,7 @@
 # Detection Engineering Portfolio
 
+[![CI](https://github.com/nguyenp70/ai-detection-engineering/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/nguyenp70/ai-detection-engineering/actions/workflows/ci.yml)
+
 Goal: public, reproducible detection engineering projects. Detections are written as code and tested against attack and benign data, and every AI step is checked by tests and measured for accuracy and cost.
 
 Rule for everything here: use public or synthetic data only. Do not reuse employer detections, data, or internal tooling.
@@ -10,7 +12,7 @@ About the name: the repo is called `ai-detection-engineering` after the planned 
 
 | # | Project | Status | Goal |
 |---|---|---|---|
-| 01 | [Detection-as-code on DuckDB](01-detection-as-code/README.md) | M5 done: 16 rules, 12 replay-tested against 14 OTRF recordings and 4 unit-tested only; false positives measured on two benign baselines (OTRF non-attack events and a synthetic generator); noisiest rule (whoami) tuned from 559 to 67 hits on the synthetic baseline with replay counts unchanged; `python -m dac build` writes DuckDB SQL, Splunk SPL and Elastic Lucene for all 16 rules, checked by golden-file tests; 490 tests passing (288 skip without the downloaded recordings) | Version-controlled Sigma rules with unit, replay and false-positive tests, built for several query backends. |
+| 01 | [Detection-as-code on DuckDB](01-detection-as-code/README.md) | M6 in progress: GitHub Actions CI validates the rules, diffs `python -m dac build` against the golden files, runs the full test suite with all 14 OTRF recordings downloaded and hash-checked (the run fails if any test skips) and runs `pip-audit`; branch protection, secret scan, Dependabot and a false-positive budget gate are still to do. M5 done: 16 rules, 12 replay-tested against 14 OTRF recordings and 4 unit-tested only; false positives measured on two benign baselines (OTRF non-attack events and a synthetic generator); noisiest rule (whoami) tuned from 559 to 67 hits on the synthetic baseline with replay counts unchanged; `python -m dac build` writes DuckDB SQL, Splunk SPL and Elastic Lucene for all 16 rules, checked by golden-file tests; 497 tests passing (288 skip without the downloaded recordings) | Version-controlled Sigma rules with unit, replay and false-positive tests, built for several query backends. |
 | 02 | [Detection translation agent](02-detection-translation-agent/README.md) | Scaffolded, budget guard tested; no LLM calls yet | Translate detections from SPL and Athena-style SQL to DuckDB SQL, with measured accuracy and cost. |
 | 03 | Detection review agent (CI subagent) | Planned, not started. See [docs/roadmap.md](docs/roadmap.md) | Reviews rule changes in the pipeline, with an eval of how well it catches flaws. |
 | 04-07 | See [docs/roadmap.md](docs/roadmap.md) | Not started | Triage agent with evals, insider-threat analytics, detections for AI agents, AWS identity lab. |
