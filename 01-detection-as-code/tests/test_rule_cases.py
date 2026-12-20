@@ -29,8 +29,10 @@ RULE_FILES = sorted(RULES_DIR.glob("*.yml"))
 MIN_EVENTS_PER_SIDE = 2
 
 ATTACK_TACTICS = {
+    # The 15 Enterprise ATT&CK 20.1 tactics (tests/attack_stix.yml); 19.0 split
+    # defense-evasion into stealth and defense-impairment.
     "reconnaissance", "resource-development", "initial-access", "execution", "persistence",
-    "privilege-escalation", "defense-evasion", "credential-access", "discovery",
+    "privilege-escalation", "stealth", "defense-impairment", "credential-access", "discovery",
     "lateral-movement", "collection", "command-and-control", "exfiltration", "impact",
 }
 TECHNIQUE_TAG = re.compile(r"^t\d{4}(\.\d{3})?$")

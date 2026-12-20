@@ -246,10 +246,10 @@ rules:
           MordorSchtask /TR "...powershell.exe -NonI -W hidden -c ...".
 
   proc_creation_wevtutil_clear_log:
-    technique: T1070.001
+    technique: T1685.005
     unit_tested_only: >-
       No OTRF Windows host recording at the pinned commit runs wevtutil cl or clear-log. All 117 atomic Windows host
-      recordings were scanned (Sysmon 1 and Security 4688 events). cmd_wevtutil_modify_security_eventlog_path (T1562.002)
+      recordings were scanned (Sysmon 1 and Security 4688 events). cmd_wevtutil_modify_security_eventlog_path (OTRF maps it to T1562.002, which ATT&CK 20 revoked in favor of T1685.001)
       runs wevtutil get-log and set-log only. Many recordings contain a Security 1102 from the
       lab clearing its logs before recording, but none has a wevtutil process event for it.
 
@@ -288,24 +288,24 @@ rules:
     replay:
       psh_lsass_memory_dump_comsvcs:
         hits: 1
-        technique: T1070.001
+        technique: T1685.005
         lab_housekeeping: true
         events: Security 1102 from Microsoft-Windows-Eventlog, TimeCreated 2020-10-18 07:49:39.776.
       cmd_lsass_memory_dumpert_syscalls:
         hits: 1
-        technique: T1070.001
+        technique: T1685.005
         lab_housekeeping: true
         events: Security 1102 from Microsoft-Windows-Eventlog, TimeCreated 2020-10-18 10:56:05.751.
       cmd_mshta_javascript_getobject_sct:
         hits: 1
-        technique: T1070.001
+        technique: T1685.005
         lab_housekeeping: true
         events: >-
           Security 1102 from Microsoft-Windows-Eventlog, TimeCreated 2020-10-22 02:21:34.28. The
           two System 104 events (System log cleared) are out of scope for this rule.
       cmd_mshta_vbscript_execute_psh:
         hits: 1
-        technique: T1070.001
+        technique: T1685.005
         lab_housekeeping: true
         events: >-
           Security 1102 from Microsoft-Windows-Eventlog, TimeCreated 2020-10-22 02:57:56.178. The

@@ -16,6 +16,7 @@ from typing import Any
 
 import pytest
 import yaml
+from sigma.rule import SigmaRule
 
 from dac import coverage
 from dac.__main__ import main
@@ -335,7 +336,7 @@ def test_committed_statuses_match_rules_replay_and_cases() -> None:
 
 def test_audit_log_cleared_replay_is_not_counted() -> None:
     rules = [coverage.read_rule_tags(coverage.RULES_DIR / "win_security_audit_log_cleared.yml")]
-    [evidence] = coverage.technique_statuses(rules, REPLAY_RULES, coverage.CASES_DIR)["T1070.001"]
+    [evidence] = coverage.technique_statuses(rules, REPLAY_RULES, coverage.CASES_DIR)["T1685.005"]
     assert evidence.status is Status.UNIT_TESTED
     assert len(evidence.housekeeping_datasets) == len(REPLAY_RULES["win_security_audit_log_cleared"]["replay"])
 
@@ -345,6 +346,33 @@ def test_rule_tags_are_valid_in_the_pinned_attack_version() -> None:
     catalog = coverage.load_catalog(BUNDLE)
     assert catalog.version == PIN.version
     assert coverage.validate_tags(coverage.load_rules(coverage.RULES_DIR), catalog) == []
+
+
+@needs_bundle
+def test_pysigma_attack_tag_validator_accepts_every_rule(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """pySigma's own attacktag validator agrees, when pointed at the pinned bundle.
+
+    By default the validator downloads the latest ATT&CK release from GitHub into
+    ~/.cache; here it reads the pinned file and caches in tmp_path instead.
+    """
+    from sigma.data import mitre_attack
+    from sigma.validators.core.tags import ATTACKTagValidator
+
+    monkeypatch.setattr(mitre_attack, "_custom_url", str(BUNDLE))
+    monkeypatch.setattr(mitre_attack, "_custom_cache_dir", tmp_path / "pysigma-cache")
+    monkeypatch.setattr(mitre_attack, "_cache", None)
+    try:
+        assert mitre_attack.mitre_attack_version == PIN.version
+        validator = ATTACKTagValidator()
+        issues = {
+            path.stem: [issue.tag.name for issue in validator.validate(rule)]
+            for path in sorted(coverage.RULES_DIR.glob("*.yml"))
+            for rule in [SigmaRule.from_yaml(path.read_text(encoding="utf-8"))]
+        }
+    finally:
+        if mitre_attack._cache is not None:
+            mitre_attack._cache.close()
+    assert {rule: tags for rule, tags in issues.items() if tags} == {}
 
 
 @needs_bundle

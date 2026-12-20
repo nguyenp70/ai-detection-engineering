@@ -10,11 +10,11 @@ references:
   - https://attack.mitre.org/techniques/T1218/011/
 author: Phillip Nguyen
 date: 2026-12-05
-modified: 2026-12-15
+modified: 2026-12-19
 tags:
   - attack.credential-access
   - attack.t1003.001
-  - attack.defense-evasion
+  - attack.stealth
   - attack.t1218.011
 logsource:
   category: process_creation

@@ -1,16 +1,15 @@
 # Pinned MITRE ATT&CK Enterprise STIX 2.1 bundle. `python -m dac coverage` checks every rule's
 # attack.* tags against it and takes technique and tactic names from it.
 #
-# url: the bundle in mitre-attack/attack-stix-data at the commit of release tag v18.1
-#   (7ad8a86f41edc91dd37de0487b0c2f44ae3a3af7). scripts/fetch_datasets.py downloads it into
-#   data/ (gitignored, about 51 MB) over HTTPS and checks `sha256`; `python -m dac coverage`
+# url: the bundle in mitre-attack/attack-stix-data at the commit of release tag v20.1
+#   (f59b03ecf828579d5f9e93683ce25b7e2e5fd9d7). scripts/fetch_datasets.py downloads it into
+#   data/ (gitignored, about 55 MB) over HTTPS and checks `sha256`; `python -m dac coverage`
 #   checks the hash again and that the bundle's collection version equals `version`.
-# version: the ATT&CK release. 18.1 is the last release in which every tag the rules use is
-#   valid. From 19.0 ATT&CK splits the defense-evasion tactic into stealth and
-#   defense-impairment and revokes T1070.001 (now T1685.005), so moving to 19 or later means
-#   retagging the rules.
-version: "18.1"
+# version: the ATT&CK release, the current one when this was pinned (2026-12-19). ATT&CK 19.0
+#   split the defense-evasion tactic into stealth and defense-impairment and revoked T1070.001
+#   in favor of T1685.005; the rules were retagged for that.
+version: "20.1"
 domain: enterprise-attack
-url: https://raw.githubusercontent.com/mitre-attack/attack-stix-data/7ad8a86f41edc91dd37de0487b0c2f44ae3a3af7/enterprise-attack/enterprise-attack-18.1.json
-file: enterprise-attack-18.1.json
-sha256: f857d8f78f2f0c0b7db321a711a39fba98546c1e3076a657684850c83d0962fb
+url: https://raw.githubusercontent.com/mitre-attack/attack-stix-data/f59b03ecf828579d5f9e93683ce25b7e2e5fd9d7/enterprise-attack/enterprise-attack-20.1.json
+file: enterprise-attack-20.1.json
+sha256: 539a843a7b53ed9749740b2123dddae3726b1a4831841c32aca740b011b910b5

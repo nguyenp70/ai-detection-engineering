@@ -10,8 +10,9 @@ references:
   - https://attack.mitre.org/techniques/T1218/005/
 author: Phillip Nguyen
 date: 2026-12-05
+modified: 2026-12-19
 tags:
-  - attack.defense-evasion
+  - attack.stealth
   - attack.t1218.005
 logsource:
   category: process_creation

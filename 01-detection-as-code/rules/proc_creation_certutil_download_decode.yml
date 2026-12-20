@@ -10,10 +10,11 @@ references:
   - https://attack.mitre.org/techniques/T1140/
 author: Phillip Nguyen
 date: 2026-12-05
+modified: 2026-12-19
 tags:
   - attack.command-and-control
   - attack.t1105
-  - attack.defense-evasion
+  - attack.stealth
   - attack.t1140
 logsource:
   category: process_creation

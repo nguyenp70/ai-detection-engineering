@@ -35,7 +35,7 @@ One session is about 2-3 hours. Total: 12-17 sessions.
 
 ### M1: Rule pack and unit tests (2 sessions)
 - [x] **First: fix case sensitivity.** In `compile.py`, make string matching case-insensitive (for example, `ILIKE` or `lower()` on both sides). Remove the `xfail` marker from `test_matching_is_case_insensitive` once it passes. Check how `contains`, `startswith`, `endswith`, `re` and `all` modifiers compile, and add a test for each.
-- [x] Write 15 rules. Suggested spread: discovery (`whoami`, `net user`), execution (encoded PowerShell, `mshta`, `rundll32` abuse), persistence (scheduled task and run-key creation), credential access (LSASS access, `reg save` of SAM), defense evasion (log clearing, `certutil` download).
+- [x] Write 15 rules. Suggested spread: discovery (`whoami`, `net user`), execution (encoded PowerShell, `mshta`, `rundll32` abuse), persistence (scheduled task and run-key creation), credential access (LSASS access, `reg save` of SAM), defense evasion (log clearing, `certutil` download). ATT&CK 19.0 later split defense evasion into stealth and defense impairment; the rules are tagged for ATT&CK 20.1.
 - [x] Write each rule yourself or adapt from SigmaHQ with attribution and a license check. Do not bulk-copy.
 - [x] Add `tests/cases/<rule-name>.yml` with 2+ positive and 2+ negative events per rule, and one parametrized test that loads all of them.
 
@@ -63,7 +63,7 @@ One session is about 2-3 hours. Total: 12-17 sessions.
 - [ ] Turn on branch protection for `main`: required status checks, no direct pushes, human approval.
 - [ ] Add `.github/workflows/ci.yml` with these jobs, each one failing the build when it fails:
   - [x] validate: schema (pySigma parse), unique UUIDs, ATT&CK tags, required fields
-  - [ ] validate: pySigma's bundled validators. Not enabled yet: its `attacktag` validator (pySigma 2.5.0) rejects `attack.defense-evasion` and `attack.t1070.001`, which six rules use.
+  - [ ] validate: pySigma's bundled validators. Not enabled yet. Its `attacktag` validator (pySigma 2.5.0) loads the latest ATT&CK release; it rejected `attack.defense-evasion` and `attack.t1070.001` until the rules were retagged for ATT&CK 20.1, and pointed at the pinned 20.1 bundle it now passes every rule.
   - [x] compile: build all backends and diff against golden files
   - [x] unit tests and replay tests, with all 14 OTRF recordings downloaded and no test skipped
   - [ ] false-positive gate: per-rule hit budget on the benign baseline, with no regression versus `main`. Today CI only checks that the committed `reports/fp_report.*` matches a fresh run.
@@ -120,7 +120,7 @@ To measure false positives, run `python scripts/fp_report.py`. It writes [report
 
 [reports/attack_coverage.md](reports/attack_coverage.md) is the coverage table and [reports/attack_navigator_layer.json](reports/attack_navigator_layer.json) is the same data as an [ATT&CK Navigator](https://mitre-attack.github.io/attack-navigator/) layer (format 4.5; open it with "Open Existing Layer"). Today the 16 rules tag 24 techniques: 11 replay-tested, 13 unit-tested only, 0 untested.
 
-`python -m dac coverage` writes both files from the `attack.*` tags in `rules/`, `tests/replay.yml` and `tests/cases/`. It first checks every tag against the Enterprise ATT&CK 18.1 STIX bundle pinned in `tests/attack_stix.yml`: technique IDs must exist and not be revoked or deprecated, tactic tags must be tactics of the matrix, and each technique must belong to one of its rule's tactics. Any invalid tag stops it before anything is written. It also checks the bundle's SHA-256 and version against the pin. The output has no timestamps, so `tests/test_coverage.py::test_committed_matrix_matches_a_fresh_run` fails when a rule, its tags, a replay entry or a case file changes without regenerating the matrix.
+`python -m dac coverage` writes both files from the `attack.*` tags in `rules/`, `tests/replay.yml` and `tests/cases/`. It first checks every tag against the Enterprise ATT&CK 20.1 STIX bundle pinned in `tests/attack_stix.yml`: technique IDs must exist and not be revoked or deprecated, tactic tags must be tactics of the matrix, and each technique must belong to one of its rule's tactics. Any invalid tag stops it before anything is written. It also checks the bundle's SHA-256 and version against the pin. The output has no timestamps, so `tests/test_coverage.py::test_committed_matrix_matches_a_fresh_run` fails when a rule, its tags, a replay entry or a case file changes without regenerating the matrix.
 
 How statuses are decided, with the reasons (also written at the top of the table):
 
@@ -128,9 +128,9 @@ How statuses are decided, with the reasons (also written at the top of the table
 - When several rules carry a technique, it takes the best status among them, and the table lists each rule's evidence.
 - A replay entry counts only for the technique it records. For example, the comsvcs rule's replay shows T1003.001 (LSASS Memory), so its T1218.011 (Rundll32) tag stays unit-tested. A recording of one technique is not evidence for the rule's other tags.
 - A parent technique gets no credit from its sub-techniques. It is listed only when a rule is tagged with the parent ID itself (T1059 and T1098 today). The layer turns off aggregate scores so Navigator does not color parents by their sub-techniques.
-- Replay hits marked `lab_housekeeping: true` are not counted. The Security-log-cleared rule's only replay hits are the 1102 events the OTRF lab wrote when it cleared its logs before recording, not a simulated attack, so T1070.001 counts as unit-tested.
+- Replay hits marked `lab_housekeeping: true` are not counted. The Security-log-cleared rule's only replay hits are the 1102 events the OTRF lab wrote when it cleared its logs before recording, not a simulated attack, so T1685.005 counts as unit-tested.
 
-ATT&CK 18.1 is pinned because it is the last release in which every tag the rules use is valid. From 19.0, ATT&CK splits `defense-evasion` into `stealth` and `defense-impairment` and revokes T1070.001 (replaced by T1685.005). Moving to a newer release means retagging those rules first; the tag check fails until then.
+ATT&CK 20.1 (the current release when it was pinned) is used. ATT&CK 19.0 split `defense-evasion` into `stealth` and `defense-impairment` and revoked T1070.001 (Clear Windows Event Logs) in favor of T1685.005, so the certutil, comsvcs, mshta and PowerShell rules are tagged `attack.stealth`, and the wevtutil and Security-log-cleared rules `attack.defense-impairment` and `attack.t1685.005`. The retag changed no query, replay count, unit case or false-positive number. Moving to a newer release means updating `tests/attack_stix.yml`; the tag check fails on any tag the new release revokes.
 
 ## Multi-backend build
 
@@ -164,8 +164,8 @@ python -m pytest -q
 
 Job `test` (rules, build and tests):
 
-1. Restore the cached OTRF zips and ATT&CK bundle, then run `python scripts/fetch_datasets.py`. It downloads any missing zip from the pinned commit over HTTPS, checks the SHA-256 of every zip (cached or downloaded) and every unzipped JSON against `tests/replay.yml`, and fails on a mismatch. It does the same for the ATT&CK STIX bundle pinned in `tests/attack_stix.yml` (about 51 MB). The zip cache (about 3.3 MB) is keyed on the hash of `tests/replay.yml`, the bundle cache on the hash of `tests/attack_stix.yml`.
-2. Validate rules: the rule checks in `tests/test_rule_cases.py` (pySigma parse, id, unique ids, description, level, false-positive note, ATT&CK tactic and technique tags, a case file for every rule), the `tests/replay.yml` entry checks in `tests/test_replay.py`, and the check of every ATT&CK tag against the pinned bundle in `tests/test_coverage.py`.
+1. Restore the cached OTRF zips and ATT&CK bundle, then run `python scripts/fetch_datasets.py`. It downloads any missing zip from the pinned commit over HTTPS, checks the SHA-256 of every zip (cached or downloaded) and every unzipped JSON against `tests/replay.yml`, and fails on a mismatch. It does the same for the ATT&CK STIX bundle pinned in `tests/attack_stix.yml` (about 55 MB). The zip cache (about 3.3 MB) is keyed on the hash of `tests/replay.yml`, the bundle cache on the hash of `tests/attack_stix.yml`.
+2. Validate rules: the rule checks in `tests/test_rule_cases.py` (pySigma parse, id, unique ids, description, level, false-positive note, ATT&CK tactic and technique tags, a case file for every rule), the `tests/replay.yml` entry checks in `tests/test_replay.py`, and the checks of every ATT&CK tag against the pinned bundle in `tests/test_coverage.py` (the project's own check, and pySigma's `attacktag` validator pointed at the same file).
 3. `python -m dac build`, then `diff -r build tests/golden`.
 4. `python -m pytest -q -rs --junitxml=test-results/pytest.xml`. This includes `test_committed_report_matches_a_fresh_run` and `test_committed_matrix_matches_a_fresh_run`, so a stale `reports/fp_report.*`, `reports/attack_coverage.md` or `reports/attack_navigator_layer.json` fails CI.
 5. Fail if any test was skipped: the step reads the JUnit XML and fails when `skipped` is above 0 or no test ran. It prints the counts as a `pytest counts` notice on the run page. The dataset tests are the only ones that skip, so this proves the replay and false-positive tests ran.
