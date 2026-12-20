@@ -182,7 +182,7 @@ The workflow token is read-only (`contents: read`; the secret scan job adds `pul
 
 ### pySigma validators
 
-`tests/sigma_validators.yml` is a pySigma validator configuration (the format `sigma check --validation-config` reads). It turns on every validator installed with pySigma 2.5.0 (32 of them) and disables, configures and excludes none, and every rule passes all of them. `test_pysigma_validator_config_runs_every_bundled_validator` fails if one is disabled, configured or excluded, so an exception means changing that test as well as the config, with the reason written in the config and here. `test_pysigma_bundled_validators_catch_a_bad_rule` checks that the validators see the rule files, using a copy of a rule with a duplicate tag and a short file name.
+`tests/sigma_validators.yml` is a pySigma validator configuration (the format `sigma check --validation-config` reads). It turns on every validator installed with pySigma 2.5.0 (32 of them) and disables, configures and excludes none, and every rule passes all of them. `test_pysigma_validator_config_runs_every_bundled_validator` fails if one is disabled or excluded, so an exception means changing that test as well as the config, with the reason written in the config and here. `test_pysigma_bundled_validators_catch_a_bad_rule` checks that the validators see the rule files, using a copy of a rule with a duplicate tag and a short file name.
 
 Two validators load MITRE data, which by default is downloaded from the latest release:
 
