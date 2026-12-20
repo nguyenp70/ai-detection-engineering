@@ -1,4 +1,4 @@
-duckdb==1.4.5
+duckdb==2.0.1
 pysigma==2.5.0
 pysigma-backend-sqlite==2.3.0
 pysigma-backend-splunk==3.2.0
