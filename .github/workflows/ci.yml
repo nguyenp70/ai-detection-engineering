@@ -43,7 +43,14 @@ jobs:
           path: 01-detection-as-code/data/*.zip
           key: otrf-zips-${{ hashFiles('01-detection-as-code/tests/replay.yml') }}
 
-      - name: Download and verify the OTRF recordings
+      # The pinned ATT&CK STIX bundle (about 51 MB) for the coverage matrix tag check. The
+      # hash in tests/attack_stix.yml is checked again by fetch_datasets.py.
+      - name: Restore cached ATT&CK bundle
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: 01-detection-as-code/data/enterprise-attack-*.json
+          key: attack-stix-${{ hashFiles('01-detection-as-code/tests/attack_stix.yml') }}
+      - name: Download and verify the OTRF recordings and the ATT&CK bundle
         run: python scripts/fetch_datasets.py
 
       - name: Validate rules
@@ -54,6 +61,7 @@ jobs:
           tests/test_rule_cases.py::test_every_rule_has_a_case_file_and_no_case_is_orphaned
           tests/test_replay.py::test_replay_file_lists_every_rule
           tests/test_replay.py::test_rule_entry
+          tests/test_coverage.py::test_rule_tags_are_valid_in_the_pinned_attack_version
 
       - name: Build all backends and compare with tests/golden
         run: |

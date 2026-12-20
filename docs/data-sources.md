@@ -11,6 +11,7 @@ Datasets are not stored in git (`data/*` is ignored). Download them into each pr
 | [splunk/attack_data](https://github.com/splunk/attack_data) | Attack logs organized by technique. Files can be large. | 01 |
 | [redcanaryco/atomic-red-team](https://github.com/redcanaryco/atomic-red-team) | Attack test definitions. Read these to write positive cases. Do not run them on a machine you care about. | 01 |
 | [ATT&CK Navigator](https://github.com/mitre-attack/attack-navigator) | Layer file format for the coverage matrix. | 01 |
+| [mitre-attack/attack-stix-data](https://github.com/mitre-attack/attack-stix-data) | Enterprise ATT&CK STIX bundle, pinned to release 18.1 in `01-detection-as-code/tests/attack_stix.yml` (commit and SHA-256). The coverage matrix checks rule tags against it and takes technique names from it. Downloaded into `data/`, not redistributed. ATT&CK [terms of use](https://attack.mitre.org/resources/legal-and-branding/terms-of-use/). | 01 |
 
 ## Gaps to plan around
 

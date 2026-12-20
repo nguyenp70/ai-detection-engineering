@@ -85,9 +85,9 @@ One session is about 2-3 hours. Total: 12-17 sessions.
 - [ ] Skip the job for fork PRs (no secrets). If the API is down or over budget, the AI step fails open and gates 1-6 still apply.
 
 ### M9: ATT&CK coverage matrix (1 session)
-- [ ] Parse `attack.tXXXX` tags and generate a Navigator layer file (see [ATT&CK Navigator](https://github.com/mitre-attack/attack-navigator)) plus a markdown table.
-- [ ] Mark each technique as untested, unit-tested, or replay-tested.
-- [ ] Publish it as a CI artifact on every build.
+- [x] Parse `attack.tXXXX` tags and generate a Navigator layer file (see [ATT&CK Navigator](https://github.com/mitre-attack/attack-navigator)) plus a markdown table.
+- [x] Mark each technique as untested, unit-tested, or replay-tested.
+- [x] Publish it as a CI artifact on every build.
 
 ### M10: Write-up (1 session)
 - [ ] README with architecture diagram, pipeline diagram, metrics table, limitations, and next steps.
@@ -109,11 +109,28 @@ pip install -r requirements.txt
 pip install --no-deps -e .
 python -m pytest -q
 python -m dac build
+python -m dac coverage    # needs the ATT&CK bundle from scripts/fetch_datasets.py
 ```
 
-Tests that need an OTRF recording skip when it is missing, one recording at a time. To run them, download the recordings into `data/` with `python scripts/fetch_datasets.py`, which checks every file against its SHA-256 in `tests/replay.yml` (manual steps are in [reports/schema.md](reports/schema.md)). `tests/replay.yml` lists which recordings each rule is replayed against, and which rules are unit-tested only and why.
+Tests that need an OTRF recording skip when it is missing, one recording at a time. To run them, download the recordings into `data/` with `python scripts/fetch_datasets.py`, which checks every file against its SHA-256 in `tests/replay.yml` (manual steps are in [reports/schema.md](reports/schema.md)). The same script downloads the pinned MITRE ATT&CK STIX bundle named in `tests/attack_stix.yml`; the coverage tests that need it skip without it. `tests/replay.yml` lists which recordings each rule is replayed against, and which rules are unit-tested only and why.
 
 To measure false positives, run `python scripts/fp_report.py`. It writes [reports/fp_report.md](reports/fp_report.md) and a JSON copy: hits per rule on the two benign baselines (the non-attack part of the OTRF recordings, and synthetic benign events), precision on the attack recordings, and the before and after counts of the tuned rule. [reports/benign_baselines.md](reports/benign_baselines.md) explains both baselines and their limits.
+
+## ATT&CK coverage matrix
+
+[reports/attack_coverage.md](reports/attack_coverage.md) is the coverage table and [reports/attack_navigator_layer.json](reports/attack_navigator_layer.json) is the same data as an [ATT&CK Navigator](https://mitre-attack.github.io/attack-navigator/) layer (format 4.5; open it with "Open Existing Layer"). Today the 16 rules tag 24 techniques: 11 replay-tested, 13 unit-tested only, 0 untested.
+
+`python -m dac coverage` writes both files from the `attack.*` tags in `rules/`, `tests/replay.yml` and `tests/cases/`. It first checks every tag against the Enterprise ATT&CK 18.1 STIX bundle pinned in `tests/attack_stix.yml`: technique IDs must exist and not be revoked or deprecated, tactic tags must be tactics of the matrix, and each technique must belong to one of its rule's tactics. Any invalid tag stops it before anything is written. It also checks the bundle's SHA-256 and version against the pin. The output has no timestamps, so `tests/test_coverage.py::test_committed_matrix_matches_a_fresh_run` fails when a rule, its tags, a replay entry or a case file changes without regenerating the matrix.
+
+How statuses are decided, with the reasons (also written at the top of the table):
+
+- A technique is **replay-tested** when a rule tagged with it has a replay entry in `tests/replay.yml` whose `technique` is that technique. It is **unit-tested** when its rules have positive events in `tests/cases/` but no such replay entry, and **untested** otherwise.
+- When several rules carry a technique, it takes the best status among them, and the table lists each rule's evidence.
+- A replay entry counts only for the technique it records. For example, the comsvcs rule's replay shows T1003.001 (LSASS Memory), so its T1218.011 (Rundll32) tag stays unit-tested. A recording of one technique is not evidence for the rule's other tags.
+- A parent technique gets no credit from its sub-techniques. It is listed only when a rule is tagged with the parent ID itself (T1059 and T1098 today). The layer turns off aggregate scores so Navigator does not color parents by their sub-techniques.
+- Replay hits marked `lab_housekeeping: true` are not counted. The Security-log-cleared rule's only replay hits are the 1102 events the OTRF lab wrote when it cleared its logs before recording, not a simulated attack, so T1070.001 counts as unit-tested.
+
+ATT&CK 18.1 is pinned because it is the last release in which every tag the rules use is valid. From 19.0, ATT&CK splits `defense-evasion` into `stealth` and `defense-impairment` and revokes T1070.001 (replaced by T1685.005). Moving to a newer release means retagging those rules first; the tag check fails until then.
 
 ## Multi-backend build
 
@@ -147,16 +164,16 @@ python -m pytest -q
 
 Job `test` (rules, build and tests):
 
-1. Restore the cached OTRF zips, then run `python scripts/fetch_datasets.py`. It downloads any missing zip from the pinned commit over HTTPS, checks the SHA-256 of every zip (cached or downloaded) and every unzipped JSON against `tests/replay.yml`, and fails on a mismatch. The cache holds only the zips (about 3.3 MB), keyed on the hash of `tests/replay.yml`.
-2. Validate rules: the rule checks in `tests/test_rule_cases.py` (pySigma parse, id, unique ids, description, level, false-positive note, ATT&CK tactic and technique tags, a case file for every rule) and the `tests/replay.yml` entry checks in `tests/test_replay.py`.
+1. Restore the cached OTRF zips and ATT&CK bundle, then run `python scripts/fetch_datasets.py`. It downloads any missing zip from the pinned commit over HTTPS, checks the SHA-256 of every zip (cached or downloaded) and every unzipped JSON against `tests/replay.yml`, and fails on a mismatch. It does the same for the ATT&CK STIX bundle pinned in `tests/attack_stix.yml` (about 51 MB). The zip cache (about 3.3 MB) is keyed on the hash of `tests/replay.yml`, the bundle cache on the hash of `tests/attack_stix.yml`.
+2. Validate rules: the rule checks in `tests/test_rule_cases.py` (pySigma parse, id, unique ids, description, level, false-positive note, ATT&CK tactic and technique tags, a case file for every rule), the `tests/replay.yml` entry checks in `tests/test_replay.py`, and the check of every ATT&CK tag against the pinned bundle in `tests/test_coverage.py`.
 3. `python -m dac build`, then `diff -r build tests/golden`.
-4. `python -m pytest -q -rs --junitxml=test-results/pytest.xml`. This includes `test_committed_report_matches_a_fresh_run`, so a stale `reports/fp_report.md` or `.json` fails CI.
+4. `python -m pytest -q -rs --junitxml=test-results/pytest.xml`. This includes `test_committed_report_matches_a_fresh_run` and `test_committed_matrix_matches_a_fresh_run`, so a stale `reports/fp_report.*`, `reports/attack_coverage.md` or `reports/attack_navigator_layer.json` fails CI.
 5. Fail if any test was skipped: the step reads the JUnit XML and fails when `skipped` is above 0 or no test ran. It prints the counts as a `pytest counts` notice on the run page. The dataset tests are the only ones that skip, so this proves the replay and false-positive tests ran.
-6. Upload the `dac-reports` artifact, also when an earlier step failed: `reports/` (the false-positive and precision report, schema and baseline notes), `build/` (the compiled queries) and `test-results/pytest.xml`.
+6. Upload the `dac-reports` artifact, also when an earlier step failed: `reports/` (the false-positive and precision report, the ATT&CK coverage table and Navigator layer, schema and baseline notes), `build/` (the compiled queries) and `test-results/pytest.xml`.
 
 Job `audit`: `pip-audit -r requirements.txt`.
 
-Until the ATT&CK coverage matrix (M9) exists, the coverage report in the artifact is the replay coverage already measured: `reports/fp_report.md` lists, per rule, the attack hits on the replay recordings, the benign hits and precision, and `test-results/pytest.xml` shows which rule passed on which recording. Code coverage is not measured.
+The coverage reports in the artifact are the ATT&CK coverage matrix (`reports/attack_coverage.md` and the Navigator layer) and the replay results: `reports/fp_report.md` lists, per rule, the attack hits on the replay recordings, the benign hits and precision, and `test-results/pytest.xml` shows which rule passed on which recording. Code coverage is not measured.
 
 The workflow token is read-only (`contents: read`), checkout does not keep credentials, no secrets are used, and the trigger is `pull_request`, never `pull_request_target`. Third-party actions are pinned to full commit SHAs with the release tag in a comment.
 
@@ -165,6 +182,7 @@ To run the same checks locally:
 ```bash
 python scripts/fetch_datasets.py
 python -m dac build && diff -r build tests/golden
+python -m dac coverage && git diff --exit-code reports/
 python -m pytest -q -rs      # the summary must show no "skipped"
 pip-audit -r requirements.txt
 ```

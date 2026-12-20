@@ -1,4 +1,4 @@
-"""Download the OTRF recordings listed in ``tests/replay.yml`` into ``data/`` and check their hashes.
+"""Download the OTRF recordings and the ATT&CK bundle into ``data/`` and check their hashes.
 
     python scripts/fetch_datasets.py
 
@@ -7,6 +7,10 @@ HTTPS (unless the zip is already in ``data/``), check the zip against ``zip_sha2
 JSON file named by ``file`` and check it against ``json_sha256``. A recording whose JSON is
 already present is only checked. Any mismatch fails the run with exit code 1. Files already in
 ``data/`` are never overwritten, so a file with the wrong hash has to be deleted by hand.
+
+The MITRE ATT&CK STIX bundle pinned in ``tests/attack_stix.yml`` is fetched the same way: from
+its pinned HTTPS ``url`` to ``file``, checked against ``sha256``. ``python -m dac coverage``
+needs it.
 
 CI runs this before the tests and caches the zips. ``reports/schema.md`` has the same steps as
 shell commands.
@@ -29,6 +33,7 @@ import yaml
 
 PROJECT_DIR = Path(__file__).resolve().parents[1]
 REPLAY_FILE = PROJECT_DIR / "tests" / "replay.yml"
+ATTACK_PIN_FILE = PROJECT_DIR / "tests" / "attack_stix.yml"
 DATA_DIR = PROJECT_DIR / "data"
 TIMEOUT_SECONDS = 60
 PARTIAL_SUFFIX = ".part"
@@ -139,6 +144,32 @@ def fetch_all(replay: dict[str, Any], data_dir: Path, fetch: Download = download
     return errors
 
 
+def fetch_attack_bundle(pin: dict[str, Any], data_dir: Path, fetch: Download = download) -> str:
+    """Make the pinned ATT&CK bundle present and verified in ``data_dir``; return what was done."""
+    name = pin["file"]
+    if Path(name).name != name:
+        raise DatasetError(f"file must be a plain file name: {name!r}")
+    _require_https(pin["url"])
+    target = data_dir / name
+    if target.exists():
+        _check(target, pin["sha256"])
+        return "present"
+    data_dir.mkdir(parents=True, exist_ok=True)
+    _checked_write(target, pin["sha256"], lambda partial: fetch(pin["url"], partial))
+    return "downloaded"
+
+
+def fetch_bundle(pin: dict[str, Any], data_dir: Path, fetch: Download = download) -> list[str]:
+    """Fetch the ATT&CK bundle; return the error message if it failed, else an empty list."""
+    try:
+        action = fetch_attack_bundle(pin, data_dir, fetch)
+    except (DatasetError, OSError) as error:
+        logger.error("ATT&CK %s bundle: %s", pin["version"], error)
+        return [f"ATT&CK bundle: {error}"]
+    logger.info("ATT&CK %s bundle: %s, SHA-256 verified", pin["version"], action)
+    return []
+
+
 def parse_args(argv: Sequence[str] | None) -> argparse.Namespace:
     parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     parser.add_argument("--data-dir", type=Path, default=DATA_DIR, help="where to put the recordings")
@@ -151,12 +182,20 @@ def main(argv: Sequence[str] | None = None) -> int:
     args = parse_args(argv)
     with REPLAY_FILE.open(encoding="utf-8") as handle:
         replay = yaml.safe_load(handle)
+    with ATTACK_PIN_FILE.open(encoding="utf-8") as handle:
+        pin = yaml.safe_load(handle)
     errors = fetch_all(replay, args.data_dir)
+    bundle_errors = fetch_bundle(pin, args.data_dir)
     total = len(replay["datasets"])
     if errors:
         logger.error("%d of %d recordings failed", len(errors), total)
+    if errors or bundle_errors:
         return 1
-    logger.info("All %d recordings present in %s with matching SHA-256", total, args.data_dir)
+    logger.info(
+        "All %d recordings and the ATT&CK bundle present in %s with matching SHA-256",
+        total,
+        args.data_dir,
+    )
     return 0
 
 

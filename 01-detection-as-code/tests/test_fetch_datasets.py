@@ -122,3 +122,58 @@ def test_replay_source_is_a_pinned_https_commit() -> None:
     with (PROJECT_DIR / "tests" / "replay.yml").open(encoding="utf-8") as handle:
         source = yaml.safe_load(handle)["source"]
     assert re.fullmatch(r"https://raw\.githubusercontent\.com/OTRF/Security-Datasets/[0-9a-f]{40}/", source)
+
+
+BUNDLE_BODY = b'{"type": "bundle", "objects": []}\n'
+
+
+def _bundle_pin(**overrides: str) -> dict[str, str]:
+    return {
+        "version": "1.0",
+        "url": "https://example.invalid/pinned/bundle.json",
+        "file": "bundle.json",
+        "sha256": _digest(BUNDLE_BODY),
+        **overrides,
+    }
+
+
+def _serve_bundle(urls: list[str]) -> Any:
+    def fetch(url: str, target: Path) -> None:
+        urls.append(url)
+        target.write_bytes(BUNDLE_BODY)
+
+    return fetch
+
+
+def test_attack_bundle_is_downloaded_once_and_checked(tmp_path: Path) -> None:
+    urls: list[str] = []
+    data = tmp_path / "data"
+    assert fetch_datasets.fetch_bundle(_bundle_pin(), data, _serve_bundle(urls)) == []
+    assert fetch_datasets.fetch_bundle(_bundle_pin(), data, _serve_bundle(urls)) == []
+    assert urls == ["https://example.invalid/pinned/bundle.json"]
+    assert (data / "bundle.json").read_bytes() == BUNDLE_BODY
+
+
+def test_attack_bundle_hash_mismatch_fails_and_keeps_nothing(tmp_path: Path) -> None:
+    data = tmp_path / "data"
+    [error] = fetch_datasets.fetch_bundle(_bundle_pin(sha256="0" * 64), data, _serve_bundle([]))
+    assert "does not match" in error
+    assert list(data.iterdir()) == []
+
+
+def test_attack_bundle_refuses_plain_http(tmp_path: Path) -> None:
+    urls: list[str] = []
+    [error] = fetch_datasets.fetch_bundle(_bundle_pin(url="http://example.invalid/b.json"), tmp_path, _serve_bundle(urls))
+    assert "non-HTTPS" in error and urls == []
+
+
+def test_attack_pin_is_a_pinned_https_commit() -> None:
+    with (PROJECT_DIR / "tests" / "attack_stix.yml").open(encoding="utf-8") as handle:
+        pin = yaml.safe_load(handle)
+    assert re.fullmatch(
+        r"https://raw\.githubusercontent\.com/mitre-attack/attack-stix-data/[0-9a-f]{40}/enterprise-attack/"
+        + re.escape(pin["file"]),
+        pin["url"],
+    )
+    assert pin["file"] == f"enterprise-attack-{pin['version']}.json"
+    assert re.fullmatch(r"[0-9a-f]{64}", pin["sha256"])
