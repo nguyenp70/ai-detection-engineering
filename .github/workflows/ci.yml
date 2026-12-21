@@ -6,7 +6,9 @@ on:
   push:
   pull_request:
 
-# Read-only token for every job; nothing here writes to the repository.
+# Read-only token for every job except `release`, which publishes the GitHub Release on main.
+# That job runs no repository code: it downloads the bundle built by `bundle`, attests it and
+# calls the runner's gh CLI.
 permissions:
   contents: read
 
@@ -151,3 +153,101 @@ jobs:
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           GITLEAKS_ENABLE_COMMENTS: "false"
+
+  # The release dry run: on every push and pull request, build the bundle, checksums and
+  # changelog and upload them. Nothing is published here.
+  bundle:
+    name: Release bundle
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    outputs:
+      publish: ${{ steps.bundle.outputs.publish }}
+      tag: ${{ steps.bundle.outputs.tag }}
+      version: ${{ steps.bundle.outputs.version }}
+      previous_tag: ${{ steps.bundle.outputs.previous_tag }}
+    steps:
+      # Full history and tags: the previous release is the highest dac-v* tag, and the
+      # changelog lists the commits since it.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version-file: 01-detection-as-code/.python-version
+          cache: pip
+          cache-dependency-path: 01-detection-as-code/requirements.txt
+
+      - name: Install requirements and the project
+        run: |
+          python -m pip install -r requirements.txt
+          python -m pip install --no-deps -e .
+
+      - name: Build the release bundle, checksums and changelog
+        id: bundle
+        run: |
+          python -m dac bundle --out-dir dist
+          cd dist
+          sha256sum -c SHA256SUMS
+          jq -r '"publish=\(.publish)", "tag=\(.tag // "")", "version=\(.version // "")", "previous_tag=\(.previous_tag // "")"' release.json >> "$GITHUB_OUTPUT"
+          cat CHANGELOG.md >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Upload the bundle
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: dac-release-bundle
+          path: 01-detection-as-code/dist/
+          if-no-files-found: error
+
+  # Publishes only on a push to main whose bundle differs from the latest release, after every
+  # other job passed. It runs no repository code.
+  release:
+    name: Publish release
+    needs: [test, audit, secrets, bundle]
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main' && needs.bundle.outputs.publish == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    concurrency:
+      group: dac-release
+      cancel-in-progress: false
+    permissions:
+      contents: write # create the tag, the release and its assets
+      id-token: write # OIDC token for the Sigstore signing certificate of the attestation
+      attestations: write # store the build provenance attestation
+    # No checkout here, so the workflow default directory does not exist.
+    defaults:
+      run:
+        working-directory: dist
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: dac-release-bundle
+          path: dist
+
+      - name: Verify checksums and that no release landed since the bundle was built
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PREVIOUS_TAG: ${{ needs.bundle.outputs.previous_tag }}
+        run: |
+          sha256sum -c SHA256SUMS
+          latest=$(gh api "repos/$GITHUB_REPOSITORY/git/matching-refs/tags/dac-v" --jq '.[].ref | ltrimstr("refs/tags/")' | sort -V | tail -n 1)
+          if [ "$latest" != "$PREVIOUS_TAG" ]; then
+            echo "::error::another release ($latest) was published after this bundle was built (previous ${PREVIOUS_TAG:-none}); re-run the workflow"
+            exit 1
+          fi
+
+      # SLSA build provenance for the tarball (no predicate input given).
+      - uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
+        with:
+          subject-path: dist/dac-rules-*.tar.gz
+
+      - name: Create the tag and the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ needs.bundle.outputs.tag }}
+          VERSION: ${{ needs.bundle.outputs.version }}
+        run: >-
+          gh release create "$TAG" "dac-rules-$VERSION.tar.gz" SHA256SUMS
+          --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA"
+          --title "dac-rules $VERSION" --notes-file CHANGELOG.md

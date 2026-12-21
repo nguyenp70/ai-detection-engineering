@@ -42,6 +42,8 @@ ATTACK_TACTICS = {
     "lateral-movement", "collection", "command-and-control", "exfiltration", "impact",
 }
 TECHNIQUE_TAG = re.compile(r"^t\d{4}(\.\d{3})?$")
+# The rule lifecycle (scripts/promote.py): experimental -> test -> stable.
+RULE_STATUSES = {"experimental", "test", "stable"}
 
 
 def load_rule(path: Path) -> SigmaRule:
@@ -62,6 +64,7 @@ def test_rule_metadata(rule_path: Path) -> None:
     assert rule.id is not None, "rule needs an id"
     assert rule.description, "rule needs a description"
     assert rule.level is not None, "rule needs a level"
+    assert rule.status is not None and str(rule.status) in RULE_STATUSES, "status must be experimental, test or stable"
     assert rule.falsepositives, "rule needs a false-positive note"
     assert any(tag in ATTACK_TACTICS for tag in attack_tags), "rule needs an ATT&CK tactic tag"
     assert any(TECHNIQUE_TAG.match(tag) for tag in attack_tags), "rule needs an ATT&CK technique tag"

@@ -74,10 +74,10 @@ One session is about 2-3 hours. Total: 12-17 sessions.
 - [x] Add a README badge.
 
 ### M7: CD and rule lifecycle (2 sessions)
-- [ ] On merge to `main`, build a versioned bundle of compiled queries plus a changelog, and publish a GitHub Release with checksums and build provenance.
-- [ ] Add `status: experimental | test | stable` to rules and a promotion script. A rule needs passing gates plus N clean shadow-runs to be promoted.
-- [ ] Add a scheduled workflow that replays all rules nightly and opens an issue on drift or failure.
-- [ ] Write a short runbook: how to ship, how to roll back (revert and rebuild), how to retire a rule.
+- [x] On merge to `main`, build a versioned bundle of compiled queries plus a changelog, and publish a GitHub Release with checksums and build provenance.
+- [x] Add `status: experimental | test | stable` to rules and a promotion script. A rule needs passing gates plus N clean shadow-runs to be promoted.
+- [x] Add a scheduled workflow that replays all rules nightly and opens an issue on drift or failure.
+- [x] Write a short runbook: how to ship, how to roll back (revert and rebuild), how to retire a rule. See [RUNBOOK.md](RUNBOOK.md) and [CD and rule lifecycle](#cd-and-rule-lifecycle).
 
 ### M8: AI review step (1-2 sessions, after project 03 has a working reviewer)
 - [ ] Add a CI job that installs the reviewer from a pinned git ref and runs it on changed rules.
@@ -110,6 +110,7 @@ pip install --no-deps -e .
 python -m pytest -q
 python -m dac build
 python -m dac coverage    # needs the ATT&CK bundle from scripts/fetch_datasets.py
+python -m dac bundle --out-dir dist   # the release bundle; see CD and rule lifecycle
 ```
 
 Tests that need an OTRF recording skip when it is missing, one recording at a time. To run them, download the recordings into `data/` with `python scripts/fetch_datasets.py`, which checks every file against its SHA-256 in `tests/replay.yml` (manual steps are in [reports/schema.md](reports/schema.md)). The same script downloads the pinned MITRE ATT&CK STIX bundle named in `tests/attack_stix.yml`; the coverage tests that need it skip without it. `tests/replay.yml` lists which recordings each rule is replayed against, and which rules are unit-tested only and why.
@@ -146,7 +147,7 @@ If `--rules-dir` is missing or holds no `*.yml` files, the build exits 1 before 
 
 Elastic output is Lucene query strings only. Lucene is the backend's default format, and Kibana Discover and Elastic Security custom-query rules accept it. The rules have no correlations or sequences, so EQL and ES|QL would add nothing, and one text query per rule keeps the golden diffs readable.
 
-`build/` is gitignored because it is generated. The reviewed copy is `tests/golden/`, and the M7 CD stage bundles `build/`, so committing both would duplicate 48 files.
+`build/` is gitignored because it is generated. The reviewed copy is `tests/golden/`, so committing both would duplicate 48 files. The release bundle (`python -m dac bundle`) packs the golden files after checking that a fresh build equals them; see [CD and rule lifecycle](#cd-and-rule-lifecycle).
 
 The SPL and Lucene queries are not run against Splunk or Elastic. The golden-file tests in `tests/test_build.py` catch output changes for every backend, not correctness. Only the DuckDB SQL is executed by the unit and replay tests.
 
@@ -174,11 +175,15 @@ Job `Rules, build and tests`:
 
 Job `Dependency audit`: `pip-audit -r requirements.txt`.
 
+Job `Release bundle`: the release dry run. `python -m dac bundle --out-dir dist`, `sha256sum -c SHA256SUMS`, the changelog in the run summary, and the `dac-release-bundle` artifact. It runs on every push and pull request and publishes nothing.
+
+Job `Publish release`: runs only on a push to `main` whose bundle differs from the latest release, after the other four jobs pass. It is skipped on pull requests. See [Release](#release).
+
 Job `Secret scan`: [gitleaks-action](https://github.com/gitleaks/gitleaks-action) v3.0.0, which runs gitleaks 8.24.3 on the commits of the push or pull request (full-depth checkout). It needs no stored secret: `GITHUB_TOKEN` is the automatic per-run token, used read-only to list a pull request's commits, and PR comments are turned off. The action needs no license key for a repository owned by a personal account, as this one is. If the repository moves to an organization, the action needs a free `GITLEAKS_LICENSE` key from gitleaks.io. The action's own code is under the Gitleaks-Action end-user license, not an open-source one. The full history had no findings with gitleaks 8.24.3 when the job was added.
 
 The coverage reports in the artifact are the ATT&CK coverage matrix (`reports/attack_coverage.md` and the Navigator layer) and the replay results: `reports/fp_report.md` lists, per rule, the attack hits on the replay recordings, the benign hits and precision, and `test-results/pytest.xml` shows which rule passed on which recording. Code coverage is not measured.
 
-The workflow token is read-only (`contents: read`; the secret scan job adds `pull-requests: read`), checkout does not keep credentials, no stored secrets are used, and the trigger is `pull_request`, never `pull_request_target`. Third-party actions are pinned to full commit SHAs with the release tag in a comment.
+The workflow token is read-only (`contents: read`; the secret scan job adds `pull-requests: read`) in every job except `Publish release`, which gets `contents`, `id-token` and `attestations` write to publish on `main` (see [Release](#release)). Checkout does not keep credentials, no stored secrets are used, and the trigger is `pull_request`, never `pull_request_target`. Third-party actions are pinned to full commit SHAs with the release tag in a comment.
 
 ### pySigma validators
 
@@ -212,11 +217,13 @@ The gate was shown failing: replacing the tuned whoami rule with its pre-tuning 
 
 ### Required checks
 
-For branch protection on `main`, require these status checks (the job names in the workflow):
+A ruleset protects `main`: every change needs a pull request (0 approvals), branches must be up to date, force pushes and deletions are blocked, and these status checks must pass (the job names in the workflow):
 
 - `Rules, build and tests`
 - `Dependency audit`
 - `Secret scan`
+
+M7 added two jobs to `ci.yml`, so a pull request shows five checks: the three above, `Release bundle` and `Publish release` (always skipped on pull requests). The three required names did not change, so the ruleset needs no change. Adding `Release bundle` as a required check is recommended, so that a pull request whose bundle fails to build cannot merge. Do not require `Publish release`: it never runs on a pull request. `tests/test_workflows.py` fails if a job is renamed.
 
 ### Run the checks locally
 
@@ -227,4 +234,78 @@ python -m dac coverage && git diff --exit-code reports/
 python -m pytest -q -rs      # the summary must show no "skipped"
 python scripts/fp_gate.py --base-ref origin/main
 pip-audit -r requirements.txt
+rm -rf dist && python -m dac bundle --out-dir dist && (cd dist && sha256sum -c SHA256SUMS)
+git fetch origin main && python scripts/promote.py
 ```
+
+## CD and rule lifecycle
+
+Shipping, rolling back, retiring and promoting a rule step by step: [RUNBOOK.md](RUNBOOK.md).
+
+### Release
+
+`python -m dac bundle --out-dir dist` (`src/dac/release.py`) first checks that a fresh build equals `tests/golden` byte for byte, then compares the bundle with the previous release and writes:
+
+- `dac-rules-X.Y.Z.tar.gz`: `CHANGELOG.md`, `manifest.json` (per rule its id, title, status, level and each query's path and SHA-256) and the queries (`duckdb/*.sql`, `splunk/*.spl`, `elastic/*.lucene`). The tarball is deterministic: sorted members, fixed times and owners, no timestamps in the changelog or manifest. The same commit gives the same checksum.
+- `SHA256SUMS`, which `sha256sum -c` reads.
+- `CHANGELOG.md`, a copy used as the release notes.
+- `release.json`: `publish`, `tag`, `version`, `previous_tag`, `bump` and the asset names.
+
+In CI, the `Release bundle` job runs this on every push and pull request and uploads `dist/` as the `dac-release-bundle` artifact, so the bundle and changelog can be checked before merge. On a push to `main` with `publish: true`, the `Publish release` job downloads that artifact, checks the checksums and that no newer `dac-v*` tag appeared meanwhile, attests the tarball with [actions/attest](https://github.com/actions/attest) (SLSA build provenance, signed through Sigstore with the job's OIDC token), and runs `gh release create` with the tarball and `SHA256SUMS`, targeting the merge commit.
+
+Permissions: the workflow default is `contents: read`. Only `Publish release` has write permissions:
+
+| Permission | Why |
+|---|---|
+| `contents: write` | create the tag, the release and its assets |
+| `id-token: write` | get the OIDC token for the Sigstore signing certificate of the attestation |
+| `attestations: write` | store the build provenance attestation |
+
+`artifact-metadata: write` is not given, because actions/attest creates storage records only with `push-to-registry`, which is not used. `Publish release` has no checkout and runs no repository code: only the pinned download-artifact and attest actions and the runner's preinstalled `gh` CLI, so a change in the repository's code cannot use its token. It runs only after `Rules, build and tests`, `Dependency audit`, `Secret scan` and `Release bundle` pass. It uses the automatic `GITHUB_TOKEN` and no stored secret. The ruleset covers branches only, so the job may create tags. The actions it adds are pinned like the others: `actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333` (v8.0.2) and `actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6` (v4.2.2).
+
+Decisions:
+
+| Point | Decision | Reason |
+|---|---|---|
+| Versioning | SemVer git tags `dac-vMAJOR.MINOR.PATCH`, computed by comparing the bundle with the previous release, the highest `dac-v*` tag reachable from the commit. **Major**: a rule was removed or its `id` changed. **Minor**: a rule was added or its `status` changed. **Patch**: a query changed in any backend, or a rule's `title` or `level` changed. The first release is `dac-v1.0.0`. | Consumers use the bundle by rule file name and id, so removing a rule breaks them (major), adding one does not (minor), and a query edit is a fix (patch). The `dac-` prefix leaves room for project 02 tags in this monorepo. SemVer 0.x has no bump rules, so it starts at 1.0.0. A computed version means no pull request has to edit a version file, so Dependabot pull requests need no edit. |
+| Changelog | Generated by `python -m dac bundle` from the difference between the previous release (its `rules/` and `tests/golden/` read with `git show`) and this commit: sections for added, removed, status changes, query changes (by backend) and metadata changes, then the commit subjects since the previous tag that touched `rules/` or `tests/golden/`. It goes in the bundle and is the release notes. It is never committed. | The release job cannot commit to protected `main`. A hand-written changelog would need an edit in every pull request, which Dependabot cannot make. The generated one lists exactly what changed in the bundle, and the dry run shows it before merge. |
+| Which merges publish | Only merges where the bundle differs from the latest release: any compiled query, or a rule's id, title, level or status. Other merges (dependency bumps that change no output, docs, tests) publish nothing; their bundle has `publish: false` and is named `dac-rules-unreleased.tar.gz`. | A release identical to the previous one tells consumers nothing, so a new version always means new content. A dependency bump that does change a query (the golden files change) is released. |
+| Retiring a rule | Delete the rule and everything keyed to it in one pull request ([RUNBOOK.md](RUNBOOK.md#retire-a-rule)). The next release bumps major and lists it under "Removed". The `status` field stays `experimental`, `test` or `stable`; there is no `deprecated`. | The lifecycle has three statuses. Git history and the earlier releases keep the retired rule. |
+
+### Rule status lifecycle
+
+Every rule has `status: experimental`, `test` or `stable`; `tests/test_rule_cases.py::test_rule_metadata` rejects any other value. All 16 rules are `experimental` today. `scripts/promote.py` proposes promotions:
+
+- `experimental` -> `test`: at least 7 consecutive clean shadow-runs.
+- `test` -> `stable`: at least 7 consecutive clean shadow-runs, and the rule is replay-tested (a `tests/replay.yml` replay entry not marked `lab_housekeeping: true`, the same rule the coverage matrix uses). Today certutil, net_group_member_add, office_spawn_script_host and wevtutil (unit-tested only) and win_security_audit_log_cleared (lab housekeeping hits only) can reach `test` but not `stable`.
+- `stable` stays. One step per run of the script.
+- A rule with uncommitted changes versus `--ref` is not proposed.
+
+The script reads the history, prints each rule's status, its clean-run count out of 7 and the proposal or the reason for none, and the run URLs behind each proposal. With `--apply` it edits only the `status:` line of each proposed rule and checks that nothing else in the YAML changed. It runs only read-only git commands (`cat-file`, `rev-parse`, `hash-object`) and never commits or pushes, because `main` is protected: the edits go to a branch and a pull request.
+
+| Point | Decision | Reason |
+|---|---|---|
+| What a shadow-run is | One **scheduled** run of `.github/workflows/nightly.yml` on `main` (see [Nightly replay](#nightly-replay)). A run is **clean for a rule** when it concluded `success` and the rule file at the run's `head_sha` has the same git blob as the rule at `origin/main`. `workflow_dispatch` runs are not counted. | There is no production traffic or fresh public data. The recordings and the ATT&CK bundle are hash-pinned, so a clean run shows the rule's results reproduce on a fresh runner with fresh dependency resolution. It does not show behavior on new traffic. Counting only scheduled runs stops anyone reaching N by clicking "Run workflow" N times. |
+| N | **7** consecutive clean scheduled runs, counted back from the newest and stopping at the first run that is not `success` or whose rule blob differs. It applies to each step. The status edit changes the file, so the count starts again after a promotion. | Seven nightly runs is one week, which spans a weekly Dependabot cycle and the weekly runner-image update. A rule can reach `stable` in two weeks at the earliest. |
+| Extra condition for `stable` | The rule must be replay-tested. | `stable` should mean the rule fired on recorded attack telemetry; a week of reproducible synthetic results is not enough on its own. |
+| Where the history lives | In the GitHub Actions run history of `nightly.yml`, read from the public REST API without a token (`GET /repos/nguyenp70/ai-detection-engineering/actions/workflows/nightly.yml/runs?branch=main&event=schedule&status=completed&per_page=100`), or from a saved response with `--runs-file`. Nothing is committed. | The nightly workflow has only `contents: read` and `issues: write`, so it cannot commit. GitHub keeps run records and conclusions after their logs expire. The promotion pull request records the evidence: the script prints the run URLs for its description. No past run was invented; until the nightly has run on `main` the history is empty, and before `nightly.yml` is on `main` the API returns 404 and the script exits 1. |
+
+Limit: shadow-runs replay the same pinned recordings and synthetic events every night. They prove the results are reproducible, not that a rule behaves well on new traffic ([pipeline-design.md](../docs/pipeline-design.md) lists this as "simulated").
+
+### Nightly replay
+
+[`.github/workflows/nightly.yml`](../.github/workflows/nightly.yml) runs every day at 05:23 UTC and on manual dispatch (`workflow_dispatch`). The top-level token has no permissions.
+
+- Job `Replay all rules` (`contents: read`): install the requirements, download and hash-check every OTRF zip and the ATT&CK bundle with no cache, build and diff against `tests/golden`, run the full pytest suite, fail on any skipped test, and run the false-positive gate. Each check runs even when an earlier one failed. `scripts/nightly_summary.py` writes a summary (each check's outcome, the pytest counts, failed and skipped tests) to the run page and the `nightly-results` artifact.
+- Job `Open or update the failure issue` (`issues: write` only, no checkout): runs when the replay job did not succeed on `main`.
+
+| Point | Decision | Reason |
+|---|---|---|
+| Drift | Any difference between tonight's fresh results and the committed expectations when nothing in the repository changed: (1) a pinned OTRF zip or the ATT&CK bundle fails to download or its SHA-256 differs; (2) `python -m dac build` differs from `tests/golden`; (3) a replay count differs from `tests/replay.yml`; (4) benign hits differ from `reports/fp_report.json`, or the coverage matrix differs from `reports/` (the `test_committed_*_matches_a_fresh_run` tests); (5) any test is skipped. Any other error (install, unit test, timeout) is a failure. Both open the issue. The nightly uses no `actions/cache` and no pip cache, so upstream files and the transitive dependencies (not pinned in `requirements.txt`) are fetched fresh. `pip-audit` is not run. | The inputs are pinned, so drift can only come from the environment: upstream file availability, transitive dependency resolution, the runner image or the Python patch release. CI caches the zips and pip downloads and would miss these. A new advisory says nothing about rule behavior and would reset every rule's shadow-run count; CI's `Dependency audit` and Dependabot cover advisories. |
+| Duplicate issues | At most one open issue labeled `nightly-failure`. A failed run creates the label if needed (`gh label create --force`), comments on the oldest open issue with that label, or opens "Nightly replay failed" if none is open. Nothing happens on success. A human closes the issue after the fix, and the next failure opens a new one. Only runs on `main` touch issues. | One issue per incident, with one comment per failed night, keeps the history in one place. A label lookup is exact and not delayed by the search index, unlike a title search. Only users with triage access can add labels, so outsiders cannot redirect the bot's comments. |
+
+GitHub disables a public repository's scheduled workflows after 60 days with no activity; re-enable it in the Actions tab.
+
+### Runbook
+
+[RUNBOOK.md](RUNBOOK.md): how to ship, verify a release, roll back (revert and rebuild), retire a rule, promote or demote a rule, and handle the nightly failure issue.
