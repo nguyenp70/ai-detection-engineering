@@ -1,7 +1,7 @@
 duckdb==2.0.1
 pysigma==2.5.0
 pysigma-backend-sqlite==2.3.0
-pysigma-backend-splunk==3.2.0
+pysigma-backend-splunk==3.3.0
 pysigma-backend-elasticsearch==2.3.0
 pysigma-pipeline-sysmon==3.1.0
 pyyaml==6.0.5
