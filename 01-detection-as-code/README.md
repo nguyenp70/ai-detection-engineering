@@ -6,7 +6,7 @@ Write detections as Sigma rules in version control, compile them to SQL, test th
 
 ## Why this project
 
-Detections are code, so they get the same treatment as other production software: version control, automated tests, review, and measured behavior. This project builds that pipeline end to end. Every rule is unit-tested, replayed against 14 public attack recordings (11 of the 16 rules have a recording of the attack they detect; for the others the recordings are negative tests only), and measured for false positives on benign data, and CI blocks a change that fails any of these checks.
+Detections are code, so they get the same treatment as other production software: version control, automated tests, review, and measured behavior. This project builds that pipeline end to end. Every rule is unit-tested, replayed against 14 public attack recordings (11 of the 16 rules have a recording of the attack they detect; for the other 5 they are negative tests, apart from the log-clear rule's 4 hits on the lab's own log clears), and measured for false positives on benign data, and CI blocks a change that fails any of these checks.
 
 DuckDB stands in for a cloud SQL warehouse such as Snowflake.
 
@@ -130,7 +130,7 @@ Every number below comes from a committed generated report or from a command run
 
 ## Limitations
 
-- **The synthetic baseline was written by the author.** Baseline B contains only the benign behaviors this project chose to generate, at rates chosen by hand. Its counts rank rules by those assumptions, and a real network's false positives can only be higher. The 88% whoami reduction is measured on it.
+- **The synthetic baseline was written by the author.** Baseline B contains only the benign behaviors this project chose to generate, at rates chosen by hand. Its counts rank rules by those assumptions. Benign behaviors it does not generate are missing, so a real network can see more false positives, and the generated rates are assumptions that can be too high or too low. The 88% whoami reduction is measured on it.
 - **The OTRF lab data is small.** The 14 recordings come from two or three lab VMs and last seconds to about two minutes each. Only 42 benign process-creation events exist across them, so 0 hits on baseline A is weak evidence, and precision of 1.00 means no false positives in a few minutes of lab telemetry.
 - **SPL and Lucene are never executed.** The Splunk and Elastic queries are checked against golden files, which catches changes, not errors. No Splunk or Elastic instance runs them.
 - **Security 4688 events are ignored.** The OTRF pipeline maps `process_creation` to Sysmon event 1 only, so a process start recorded only as Security 4688 is invisible to the process-creation rules. Baseline A also counts every Security event as benign, because the Security fields the pipeline reads have no process GUID to split them by.
@@ -142,7 +142,7 @@ Every number below comes from a committed generated report or from a command run
 
 ## Lessons learned
 
-- Sigma string matching is case-insensitive, but DuckDB's `=` and `LIKE` are not. The DuckDB backend compiles every string comparison to `ILIKE` with special characters escaped, and `tests/test_modifiers.py` checks each modifier (M1).
+- Sigma string matching is case-insensitive, but DuckDB's `=` and `LIKE` are not. The DuckDB backend compiles plain string matches (equals, `contains`, `startswith`, `endswith`) to `ILIKE` with special characters escaped, and `tests/test_modifiers.py` checks each modifier (M1).
 - DuckDB detects one timestamp format per file, and the OTRF files mix two, so loading them needs `timestampformat='ISO'` ([schema.md](reports/schema.md#loading)).
 - A replay hit is evidence only for the technique the recording shows. The log-clear rule fires on real Security 1102 events in 4 recordings, but those clears are lab setup, so they count as false positives and earn no coverage.
 - Pinning the ATT&CK bundle turned ATT&CK 19.0's tactic split into a reviewed change: the tag checks rejected `attack.defense-evasion` and T1070.001 until six rules were retagged, and no query changed.
