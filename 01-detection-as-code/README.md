@@ -206,7 +206,7 @@ One session is about 2-3 hours. Total: 12-17 sessions.
 
 ### M6: CI gates (2 sessions)
 - [x] Create the GitHub repo.
-- [ ] Turn on branch protection for `main`: required status checks, no direct pushes, human approval. Done by hand in GitHub settings; the checks to require are listed under [Required checks](#required-checks).
+- [x] Turn on branch protection for `main`: required status checks, no direct pushes, human approval. The `protect-main` ruleset is active: pull requests required, the four checks under [Required checks](#required-checks) must pass on an up-to-date branch, and force pushes and deletion are blocked. Required approvals are 0, because GitHub does not let a single maintainer approve their own pull request; the human step is the maintainer's merge (see Limitations).
 - [x] Add `.github/workflows/ci.yml` with these jobs, each one failing the build when it fails:
   - [x] validate: schema (pySigma parse), unique UUIDs, ATT&CK tags, required fields
   - [x] validate: pySigma's bundled validators. All 32 validators of pySigma 2.5.0 run on every rule, with none disabled, configured or excluded (`tests/sigma_validators.yml`). The `attacktag` validator reads the pinned ATT&CK 20.1 bundle instead of downloading the latest release. No rule had an issue.
