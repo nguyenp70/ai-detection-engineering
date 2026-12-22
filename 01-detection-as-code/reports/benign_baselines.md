@@ -75,7 +75,7 @@ All rates are in `WORKSTATION_RATES`, `IT_WORKSTATION_RATES`, `FINANCE_WORKSTATI
 
 ## Precision on attack data
 
-Over the 14 replay recordings, precision is hits on attack events divided by all hits. The false positives are the baseline A hits. Result: 23 of 27 hits are attack, 0.85 overall. The 11 replay-tested rules other than the log-clear rule score 1.00. `win_security_audit_log_cleared` scores 0.00 (0 of 4), because its 4 hits are the lab's own log clears. The 4 unit-tested-only rules have no hits and no precision.
+Over the 14 replay recordings, precision is hits on attack events divided by all hits. The false positives are the baseline A hits. Result: 23 of 27 hits are attack, 0.85 overall. The 11 replay-tested rules score 1.00. `win_security_audit_log_cleared` scores 0.00 (0 of 4), because its 4 hits are the lab's own log clears (marked `lab_housekeeping`, so the coverage matrix counts it as unit-tested). The 4 rules with no public recording have no hits and no precision.
 
 This is thin evidence. M3 already asserted that each rule returns exactly the hand-counted attack hits and 0 everywhere else, and baseline A is small and from a lab. So a precision of 1.00 here means "no false positives in a few minutes of lab telemetry", not "no false positives".
 

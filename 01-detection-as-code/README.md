@@ -6,9 +6,155 @@ Write detections as Sigma rules in version control, compile them to SQL, test th
 
 ## Why this project
 
-Detections are code, so they get the same treatment as other production software: version control, automated tests, review, and measured behavior. This project builds that pipeline end to end. Every rule is unit-tested, replayed against public attack recordings to prove coverage, and measured for false positives on benign data, and CI blocks a change that fails any of these checks.
+Detections are code, so they get the same treatment as other production software: version control, automated tests, review, and measured behavior. This project builds that pipeline end to end. Every rule is unit-tested, replayed against 14 public attack recordings (11 of the 16 rules have a recording of the attack they detect; for the others the recordings are negative tests only), and measured for false positives on benign data, and CI blocks a change that fails any of these checks.
 
 DuckDB stands in for a cloud SQL warehouse such as Snowflake.
+
+## Architecture
+
+```mermaid
+flowchart LR
+    subgraph repo ["Version-controlled inputs"]
+        rules["rules/*.yml<br>Sigma rules"]
+        cases["tests/cases/*.yml<br>positive and negative events"]
+        expect["tests/replay.yml<br>tests/fp_budget.yml<br>tests/attack_stix.yml"]
+    end
+    subgraph public ["Public data, pinned by commit and SHA-256"]
+        otrf["OTRF Security-Datasets<br>14 recordings"]
+        stix["Enterprise ATT&CK 20.1<br>STIX bundle"]
+    end
+    fetch["scripts/fetch_datasets.py<br>download and hash check"]
+    data["data/<br>gitignored"]
+    sql["dac.compile, dac.pipelines<br>Sigma to DuckDB SQL"]
+    build["dac.build<br>DuckDB SQL, Splunk SPL, Elastic Lucene"]
+    golden["tests/golden/<br>reviewed queries"]
+    benign["dac.benign<br>synthetic baseline B"]
+    db[("DuckDB, in memory")]
+    tests["pytest<br>unit, replay, baselines"]
+    fp["scripts/fp_report.py<br>scripts/fp_gate.py"]
+    cov["dac.coverage"]
+    bundle["dac.release<br>versioned bundle"]
+    reports["reports/<br>fp_report, attack_coverage,<br>Navigator layer"]
+
+    otrf --> fetch
+    stix --> fetch
+    fetch --> data
+    rules --> sql
+    rules --> build
+    build --> golden
+    data --> db
+    benign --> db
+    cases --> db
+    sql --> db
+    db --> tests
+    db --> fp
+    expect --> tests
+    expect --> fp
+    expect --> cov
+    rules --> cov
+    data --> cov
+    fp --> reports
+    cov --> reports
+    golden --> bundle
+```
+
+- `dac.compile` with `dac.duckdb_backend` turns each rule into DuckDB SQL, and `dac.pipelines` maps Sigma field names to the OTRF columns. `dac.datasets` loads a recording's JSON into a DuckDB table, and `dac.runner` runs the query against it.
+- `dac.build` writes the same rules for Splunk and Elastic with the public pySigma backends. Only the DuckDB SQL is executed; the SPL and Lucene queries are compared with `tests/golden/`.
+- `dac.baselines` splits each recording into attack and benign events by process lineage (baseline A), and `dac.benign` generates synthetic benign events (baseline B). `scripts/fp_report.py` measures both, and `scripts/fp_gate.py` compares the result with `tests/fp_budget.yml` and with `main`.
+- `dac.coverage` checks every ATT&CK tag against the pinned bundle and writes the coverage matrix. `dac.release` packs the golden queries into the release bundle.
+
+## Pipeline
+
+Diagrams on this page use [Mermaid](https://docs.github.com/en/get-started/writing-on-github/working-with-advanced-formatting/creating-diagrams), which GitHub renders from the markdown source, so a diagram change is a text diff in review.
+
+```mermaid
+flowchart TD
+    change["Push or pull request"]
+    subgraph ci ["CI: .github/workflows/ci.yml"]
+        test["Rules, build and tests<br>fetch and hash-check data, validate rules,<br>build and diff with golden files,<br>pytest with no skipped test, false-positive gate"]
+        audit["Dependency audit<br>pip-audit"]
+        secrets["Secret scan<br>gitleaks"]
+        dry["Release bundle<br>dry run: tarball, SHA256SUMS, changelog"]
+    end
+    checks{"4 required checks green<br>and branch up to date?"}
+    merge["Merge to main<br>pull request only"]
+    publish{"On main: bundle differs<br>from the latest release?"}
+    release["Publish release<br>tag dac-vX.Y.Z, SHA256SUMS,<br>build provenance attestation"]
+    norelease["No release"]
+    subgraph nightly ["Nightly: .github/workflows/nightly.yml, 05:23 UTC"]
+        replay["Replay all rules<br>fresh downloads, no cache,<br>same build, test and false-positive checks"]
+        issue["Open or update the<br>nightly-failure issue"]
+    end
+    promote["scripts/promote.py<br>7 clean scheduled runs per status step"]
+    statuspr["Pull request that changes a rule status"]
+
+    change --> test
+    change --> audit
+    change --> secrets
+    change --> dry
+    test --> checks
+    audit --> checks
+    secrets --> checks
+    dry --> checks
+    checks -->|yes| merge
+    merge --> publish
+    publish -->|yes| release
+    publish -->|no| norelease
+    replay -->|"failed or drifted on main"| issue
+    replay -->|"run history"| promote
+    promote --> statuspr
+    statuspr --> change
+```
+
+After a merge, CI runs again on `main` and `Publish release` runs only when the other four jobs pass there. Details: [CI](#ci), [Release](#release), [Nightly replay](#nightly-replay) and [Rule status lifecycle](#rule-status-lifecycle).
+
+## Results
+
+Every number below comes from a committed generated report or from a command run on commit `5352f69` (tag `dac-v1.0.0`, 2026-12-22). The reports are regenerated in CI, and CI fails if a committed report differs from a fresh run.
+
+| Metric | Result | How it was measured, and on what data | Source |
+|---|---|---|---|
+| Rules | 16 Sigma rules, all `status: experimental` | Files in `rules/`. CI fails a rule with no case file, a missing ATT&CK tag or a missing false-positive note. | `rules/`, [fp_report.md](reports/fp_report.md) |
+| ATT&CK tactics | 9 | Distinct tactics in the coverage table, from the rules' tags, each checked against Enterprise ATT&CK 20.1. | [attack_coverage.md](reports/attack_coverage.md) |
+| Technique coverage | 24 techniques: 11 replay-tested, 13 unit-tested only, 0 untested | The coverage matrix's rules: a replay counts only for the technique it records, lab housekeeping hits are not counted, and a parent technique gets no credit from its sub-techniques. | [attack_coverage.md](reports/attack_coverage.md) |
+| Rules with a replay of their attack | 11 of 16 | Rules with a `tests/replay.yml` entry not marked `lab_housekeeping`. Of the other 5, 4 have no public recording (certutil, net group member add, Office spawning a script host, wevtutil), and `win_security_audit_log_cleared` has only lab-housekeeping hits. | [tests/replay.yml](tests/replay.yml) |
+| Replay pass rate | 224 of 224 checks pass | `test_replay_hit_count` asserts the exact hit count of every rule on every recording (16 rules × 14 recordings): 16 checks expect the hand-counted attack hits, 4 expect the lab's log clears, and 204 expect 0. Data: 14 OTRF recordings, 28,063 events. `python -m pytest -q tests/test_replay.py -k test_replay_hit_count`: 224 passed. | [tests/replay.yml](tests/replay.yml), [schema.md](reports/schema.md) |
+| Unit cases | 88 positive and 74 negative events, all passing | Synthetic events written for each rule in `tests/cases/`, run through the compiled DuckDB SQL. | `tests/cases/` |
+| Test suite | 627 passed; without the downloaded data, 334 passed and 293 skipped | `python -m pytest -q` with all 14 recordings and the ATT&CK bundle in `data/`, then with them moved aside. | local runs |
+| False positives, baseline A | 4 hits, all `win_security_audit_log_cleared`; 0 for the other 15 rules | Hits on the 24,924 non-attack events of the 14 OTRF recordings. The 4 hits are the lab clearing the Security log before recording. | [fp_report.md](reports/fp_report.md) |
+| False positives, baseline B | 788 hits over 15 rules; the noisiest is `proc_access_lsass_memory_read` with 221 | Hits on 45,954 synthetic events (seed 1337, 40 workstations and 5 servers, 5 days). The generator and its rates were written by this project. | [fp_report.md](reports/fp_report.md), [benign_baselines.md](reports/benign_baselines.md) |
+| Precision on attack data | 0.85 (23 of 27 hits) | Hits on attack events over all hits on the 14 recordings. Each of the 11 rules with attack hits scores 1.00; the log-clear rule scores 0.00 (0 of 4). | [fp_report.md](reports/fp_report.md) |
+| Tuning: whoami rule | 559 to 67 hits on baseline B (-88.0%); baseline A 0 to 0; replay attack hits 2 to 2 | The pre-tuning rule is kept in `reports/tuning/` and measured on every run. This is a reduction on the synthetic baseline, whose behaviors and rates this project generated, not a forecast for a real network. | [fp_report.md](reports/fp_report.md#tuning-proc_creation_whoami_privilege_discovery) |
+| Backend output | 48 golden queries (16 rules × DuckDB, Splunk, Elastic) | `python -m dac build` diffed with `tests/golden/` in CI. Only DuckDB is executed. | `tests/golden/` |
+| Shadow-runs | 0 scheduled nightly runs on `main` yet; every rule at 0 of 7 | `python scripts/promote.py` on 2026-12-22, which reads the scheduled `nightly.yml` runs from the GitHub API. One manual run succeeded and is not counted. | GitHub Actions run history |
+
+## Limitations
+
+- **The synthetic baseline was written by the author.** Baseline B contains only the benign behaviors this project chose to generate, at rates chosen by hand. Its counts rank rules by those assumptions, and a real network's false positives can only be higher. The 88% whoami reduction is measured on it.
+- **The OTRF lab data is small.** The 14 recordings come from two or three lab VMs and last seconds to about two minutes each. Only 42 benign process-creation events exist across them, so 0 hits on baseline A is weak evidence, and precision of 1.00 means no false positives in a few minutes of lab telemetry.
+- **SPL and Lucene are never executed.** The Splunk and Elastic queries are checked against golden files, which catches changes, not errors. No Splunk or Elastic instance runs them.
+- **Security 4688 events are ignored.** The OTRF pipeline maps `process_creation` to Sysmon event 1 only, so a process start recorded only as Security 4688 is invisible to the process-creation rules. Baseline A also counts every Security event as benign, because the Security fields the pipeline reads have no process GUID to split them by.
+- **Four rules are unit-tested only.** No public recording at the pinned OTRF commit runs certutil download or decode, `net group`/`net localgroup /add`, an Office application starting a shell, or `wevtutil cl` (all 117 atomic Windows host recordings were scanned). Their evidence is synthetic unit cases, plus 0 hits on the 14 recordings.
+- **Residual risks of the whoami filter.** The filter cannot check that the share's host is a domain controller, so an attacker can host a share named `NETLOGON` and run whoami from a script on it. Parent-process spoofing can fake the `cmd.exe` parent. A quoted path such as `"\\host\NETLOGON\a.cmd x.bat"` counts as one script path and is still excluded. The rule is level `low`, and [benign_baselines.md](reports/benign_baselines.md#tuning-proc_creation_whoami_privilege_discovery) explains the trade-off.
+- **Shadow-run promotion has just started.** All 16 rules are `experimental`, and no scheduled nightly run had completed on `main` when this was written. A shadow-run replays the same pinned data every night, so it shows reproducibility, not behavior on new traffic.
+- **No human approval is enforced.** The ruleset on `main` requires a pull request and the four checks, with 0 approving reviews, because the repository has one maintainer. [pipeline-design.md](../docs/pipeline-design.md) asks for human approval; the M6 box for it stays open.
+- **No AI review step yet.** M8 is not built, so stage 7 of the pipeline design does not run.
+
+## Lessons learned
+
+- Sigma string matching is case-insensitive, but DuckDB's `=` and `LIKE` are not. The DuckDB backend compiles every string comparison to `ILIKE` with special characters escaped, and `tests/test_modifiers.py` checks each modifier (M1).
+- DuckDB detects one timestamp format per file, and the OTRF files mix two, so loading them needs `timestampformat='ISO'` ([schema.md](reports/schema.md#loading)).
+- A replay hit is evidence only for the technique the recording shows. The log-clear rule fires on real Security 1102 events in 4 recordings, but those clears are lab setup, so they count as false positives and earn no coverage.
+- Pinning the ATT&CK bundle turned ATT&CK 19.0's tactic split into a reviewed change: the tag checks rejected `attack.defense-evasion` and T1070.001 until six rules were retagged, and no query changed.
+
+## Next steps
+
+- **M8, AI review in CI:** waiting on project 03, the detection review agent. The job would install the reviewer from a pinned git ref, run it on changed rules, turn its suggested events into test cases, and fail only on findings a test confirms.
+- **Project 08, AI detection-authoring pipeline** ([roadmap](../docs/roadmap.md#08-ai-detection-authoring-pipeline-planned-not-started)): agents draft a rule and its tests from a plain-text request and run them through this project's gates before a human sees a pull request.
+- Let the nightly shadow-runs accumulate and open the first promotion pull request after 7 clean scheduled runs.
+- Find or record public telemetry for the four unit-tested-only rules.
+- Run the Elastic queries in a local Elastic container, as [pipeline-design.md](../docs/pipeline-design.md#continuous-delivery-without-a-real-siem) lists for later.
+- Map Security 4688 to `process_creation` so the rules also see process starts recorded only by Windows auditing.
 
 ## Deliverables
 
@@ -90,8 +236,8 @@ One session is about 2-3 hours. Total: 12-17 sessions.
 - [x] Publish it as a CI artifact on every build.
 
 ### M10: Write-up (1 session)
-- [ ] README with architecture diagram, pipeline diagram, metrics table, limitations, and next steps.
-- [ ] Results summary: the measured numbers (rule count, technique coverage, replay pass rate, false positives before and after tuning), each with how and on what data it was measured.
+- [x] README with architecture diagram, pipeline diagram, metrics table, limitations, and next steps. See [Architecture](#architecture), [Pipeline](#pipeline), [Results](#results), [Limitations](#limitations) and [Next steps](#next-steps). The diagrams are Mermaid, which GitHub renders from the markdown source.
+- [x] Results summary: the measured numbers (rule count, technique coverage, replay pass rate, false positives before and after tuning), each with how and on what data it was measured. See [Results](#results).
 
 ## Definition of done
 
@@ -222,8 +368,9 @@ A ruleset protects `main`: every change needs a pull request (0 approvals), bran
 - `Rules, build and tests`
 - `Dependency audit`
 - `Secret scan`
+- `Release bundle`
 
-M7 added two jobs to `ci.yml`, so a pull request shows five checks: the three above, `Release bundle` and `Publish release` (always skipped on pull requests). The three required names did not change, so the ruleset needs no change. Adding `Release bundle` as a required check is recommended, so that a pull request whose bundle fails to build cannot merge. Do not require `Publish release`: it never runs on a pull request. `tests/test_workflows.py` fails if a job is renamed.
+A pull request shows five checks: the four above and `Publish release`, which is always skipped on pull requests and is not required, because it never runs on one. `Release bundle` was added to the required checks after M7, so a pull request whose bundle fails to build cannot merge. `tests/test_workflows.py` fails if a job is renamed.
 
 ### Run the checks locally
 
