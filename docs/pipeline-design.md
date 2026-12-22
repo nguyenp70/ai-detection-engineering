@@ -59,7 +59,7 @@ pull request touches rules/
 - A rule that does not fire on its replay dataset fails stage 4.
 
 ### Pipeline security settings
-- Workflow `permissions:` default to read-only. Only the review-comment job gets `pull-requests: write`.
+- Workflow `permissions:` default to read-only. The exceptions are scoped to one job each: project 01's release job gets `contents`, `id-token` and `attestations` write, the nightly replay's issue job gets `issues: write`, and the future review-comment job gets `pull-requests: write`.
 - Pin third-party Actions to a commit SHA.
 - Use the `pull_request` trigger, never `pull_request_target`. Fork PRs get no secrets, so the AI review step skips for forks.
 - Store `ANTHROPIC_API_KEY` as a repository secret. Keep the $10 console limit as the backstop.
@@ -115,7 +115,8 @@ About 10k input and 2k output tokens per PR. Haiku 5.5: about $0.002. Sonnet 5.5
 
 There is no production SIEM here, so the CD stages simulate the parts that matter:
 - **Artifact:** a versioned bundle of compiled queries plus `CHANGELOG.md`, published as a GitHub Release with checksums.
-- **Promotion:** rules start as `status: experimental`. A scheduled shadow-run replays them over fresh public data and records hit counts. After N clean runs and passing gates, a promotion PR changes `status` to `test`, then `stable`.
+  In project 01 a merge to `main` publishes only when the bundle changed, with a computed SemVer tag `dac-vX.Y.Z` and build provenance; pull requests build the same bundle as a dry-run artifact.
+- **Promotion:** rules start as `status: experimental`. A shadow-run is one scheduled nightly run on `main` that replays every rule over the pinned public recordings and re-runs the gates; GitHub's run history records it. After N = 7 consecutive clean runs, a promotion PR changes `status` to `test`, then `stable`, and `stable` also needs a replay-tested rule. See [project 01's CD and rule lifecycle](../01-detection-as-code/README.md#cd-and-rule-lifecycle).
 - **Rollback:** reverting the commit rebuilds the previous bundle. Document this in the runbook.
 - **Optional later:** deploy the bundle to a local Elastic container to prove it loads in a real engine.
 

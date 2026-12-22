@@ -11,3 +11,7 @@ test-results/
 # Raw datasets are large and not ours to redistribute; see docs/data-sources.md
 data/*
 !data/.gitkeep
+# Release bundle written by `python -m dac bundle`; CI uploads it as an artifact
+dist/
+# Summary written by scripts/nightly_summary.py in the nightly workflow
+nightly/
