@@ -1,6 +1,6 @@
 # Runbook: project 01 rule releases
 
-How to ship, roll back, retire and promote rules. Background and the reasons for each choice are in the README section [CD and rule lifecycle](README.md#cd-and-rule-lifecycle). Commands run from `01-detection-as-code/` in the project venv.
+How to ship, roll back, retire and promote rules, handle the failure issues, update dependencies, and check the repository settings. Background and the reasons for each choice are in the README section [CD and rule lifecycle](README.md#cd-and-rule-lifecycle). Commands run from `01-detection-as-code/` in the project venv.
 
 ## Ship
 
@@ -63,3 +63,41 @@ The `Nightly replay` workflow opens one issue labeled `nightly-failure` when a r
 3. Close the issue. The next failure opens a new one.
 
 GitHub disables scheduled workflows in a public repository after 60 days with no activity. Re-enable it under Actions → Nightly replay.
+
+## Secret scan failure issue
+
+The `Secret scan (full history)` workflow (`.github/workflows/secret-scan.yml`) runs every Monday and scans every commit on every branch, tag and pull request head. When a run on `main` fails, it opens one issue labeled `secret-scan-failure`, or comments on the open one.
+
+1. Open the run linked in the issue. The `Scan all refs` log lists each finding with its file, commit and rule, and the secret redacted. If the job failed before scanning (download, checksum, git fetch), fix that instead and re-run.
+2. For a real secret: revoke or rotate it at its provider first. It is public in git history, and removing it from history does not undo that. Then decide with the provider's guidance whether a history rewrite is still worth it; `main` blocks force pushes, so that needs a settings change.
+3. For a false positive: add the finding's fingerprint (from the log) to a `.gitleaksignore` file at the repository root in a pull request, with the reason in the pull request description.
+4. Re-run the workflow from Actions → Secret scan (full history) → Run workflow, on `main`, and close the issue once it passes. The next failure opens a new one.
+
+Never paste a secret value into the issue or the pull request.
+
+## Update dependencies
+
+Dependabot opens the weekly pull requests. To change a dependency by hand, edit its pin in `requirements.in`, regenerate the lock and check it, all in the project venv:
+
+```bash
+pip-compile --allow-unsafe --generate-hashes --output-file=requirements.txt --strip-extras requirements.in
+pip install --require-hashes -r requirements.txt && pip check
+pip-audit --skip-editable
+python -m pytest -q
+```
+
+Commit `requirements.in` and `requirements.txt` together. Details: README [Hash-pinned dependencies](README.md#hash-pinned-dependencies).
+
+## Repository settings (maintainer)
+
+These GitHub settings are recommended by the security audit. None is verified yet: each needs an admin login, and nothing in this repository depends on them being on. Tick an item only after checking it in the GitHub UI.
+
+- [ ] Secret scanning and push protection: Settings → Advanced Security → Secret Protection → Enable, then Push protection → Enable. Also profile Settings → Code security → Push protection for yourself.
+- [ ] Dependabot alerts and security updates: Settings → Advanced Security → Dependency graph, Dependabot alerts and Dependabot security updates enabled; no open alerts under Security → Dependabot.
+- [ ] CodeQL default setup: Settings → Advanced Security → Code scanning → CodeQL analysis → Set up → Default.
+- [ ] Actions workflow permissions read-only: Settings → Actions → General → Workflow permissions → "Read repository contents and packages permissions", and "Allow GitHub Actions to create and approve pull requests" unticked. If you also limit which actions may run, the workflows use only `actions/*` actions; gitleaks is downloaded by a script, so `gitleaks/gitleaks-action` is no longer needed on an allow list.
+- [ ] Fork pull request approval: Settings → Actions → General → "Require approval for all external contributors".
+- [ ] Tag ruleset for `dac-v*`: Settings → Rules → Rulesets → New tag ruleset targeting `refs/tags/dac-v*` with "Restrict deletions", "Restrict updates" and "Block force pushes". Leave creation unrestricted so `Publish release` can still create new tags.
+- [ ] Private vulnerability reporting: Settings → Advanced Security → Private vulnerability reporting → Enable. [SECURITY.md](../SECURITY.md) already covers both states.
+- [ ] Account email privacy: profile Settings → Emails → "Keep my email addresses private" and "Block command line pushes that expose my email".
+- [ ] Empty lists: Settings → Deploy keys lists none; Settings → Collaborators lists none, or only people you trust; Settings → Rules → Rulesets → protect-main has an empty bypass list.

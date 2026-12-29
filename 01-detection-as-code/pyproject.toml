@@ -6,7 +6,8 @@ build-backend = "setuptools.build_meta"
 name = "dac"
 version = "0.5.0"
 requires-python = ">=3.12"
-# Dependencies are pinned in requirements.txt; install with `pip install --no-deps -e .`.
+# Dependencies are pinned in requirements.in and hash-locked in requirements.txt. Install the lock
+# first, then `pip install --no-deps --no-build-isolation -e .` (setuptools comes from the lock).
 dependencies = []
 
 [tool.setuptools.packages.find]

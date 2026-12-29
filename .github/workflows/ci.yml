@@ -32,10 +32,13 @@ jobs:
           cache: pip
           cache-dependency-path: 01-detection-as-code/requirements.txt
 
-      - name: Install requirements and the project
+      # requirements.txt is the hash-pinned lock (see requirements.in), so pip refuses any file
+      # whose hash differs. The project's build backend (setuptools) comes from the same lock.
+      - name: Install the hash-locked requirements and the project
         run: |
-          python -m pip install -r requirements.txt
-          python -m pip install --no-deps -e .
+          python -m pip install --require-hashes -r requirements.txt
+          python -m pip check
+          python -m pip install --no-deps --no-build-isolation -e .
 
       # Only the zips are cached (about 3.3 MB). fetch_datasets.py checks the SHA-256 of a
       # cached zip as well as a downloaded one, so a bad cache entry fails the run.
@@ -125,34 +128,40 @@ jobs:
           cache: pip
           cache-dependency-path: 01-detection-as-code/requirements.txt
 
-      - name: Install requirements
-        run: python -m pip install -r requirements.txt
+      - name: Install the hash-locked requirements
+        run: |
+          python -m pip install --require-hashes -r requirements.txt
+          python -m pip check
 
+      # Audits the packages installed in this environment, which are exactly the lock's.
       - name: pip-audit
-        run: pip-audit -r requirements.txt
+        run: pip-audit --strict
 
+  # The official gitleaks release, checksum-verified, on the commits the push or pull request
+  # adds, including merge commits and the commits they bring in. The commit range comes from
+  # git, not the API, so the job needs no token beyond contents: read.
   secrets:
     name: Secret scan
     runs-on: ubuntu-24.04
     timeout-minutes: 10
-    # gitleaks-action reads a pull request's commit list through the API. PR comments are off,
-    # so the token stays read-only.
-    permissions:
-      contents: read
-      pull-requests: read
+    defaults:
+      run:
+        working-directory: .
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
           persist-credentials: false
 
-      # Scans the commits of the push or pull request with the gitleaks version the action pins
-      # (8.24.3). A repository owned by a personal account needs no license key, and
-      # GITHUB_TOKEN is the automatic per-run token, not a stored secret.
-      - uses: gitleaks/gitleaks-action@e0c47f4f8be36e29cdc102c57e68cb5cbf0e8d1e # v3.0.0
+      - name: Install gitleaks (verified against the release checksums)
+        run: bash .github/scripts/install-gitleaks.sh
+
+      - name: Scan the new commits
         env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          GITLEAKS_ENABLE_COMMENTS: "false"
+          BEFORE_SHA: ${{ github.event.before }}
+          PR_BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
+        run: bash .github/scripts/gitleaks-scan.sh
 
   # The release dry run: on every push and pull request, build the bundle, checksums and
   # changelog and upload them. Nothing is published here.
@@ -179,10 +188,13 @@ jobs:
           cache: pip
           cache-dependency-path: 01-detection-as-code/requirements.txt
 
-      - name: Install requirements and the project
+      # requirements.txt is the hash-pinned lock (see requirements.in), so pip refuses any file
+      # whose hash differs. The project's build backend (setuptools) comes from the same lock.
+      - name: Install the hash-locked requirements and the project
         run: |
-          python -m pip install -r requirements.txt
-          python -m pip install --no-deps -e .
+          python -m pip install --require-hashes -r requirements.txt
+          python -m pip check
+          python -m pip install --no-deps --no-build-isolation -e .
 
       - name: Build the release bundle, checksums and changelog
         id: bundle

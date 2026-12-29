@@ -59,7 +59,7 @@ pull request touches rules/
 - A rule that does not fire on its replay dataset fails stage 4.
 
 ### Pipeline security settings
-- Workflow `permissions:` default to read-only. The exceptions are scoped to one job each: project 01's release job gets `contents`, `id-token` and `attestations` write, the nightly replay's issue job gets `issues: write`, and the future review-comment job gets `pull-requests: write`.
+- Workflow `permissions:` default to read-only. The exceptions are scoped to one job each: project 01's release job gets `contents`, `id-token` and `attestations` write, the nightly replay's and the weekly full-history secret scan's issue jobs get `issues: write`, and the future review-comment job gets `pull-requests: write`.
 - Pin third-party Actions to a commit SHA.
 - Use the `pull_request` trigger, never `pull_request_target`. Fork PRs get no secrets, so the AI review step skips for forks.
 - Store `ANTHROPIC_API_KEY` as a repository secret. Keep the $10 console limit as the backstop.
