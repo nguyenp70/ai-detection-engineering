@@ -110,11 +110,11 @@ After a merge, CI runs again on `main` and `Publish release` runs only when the 
 
 ## Results
 
-Every number below comes from a committed generated report or from a command run on commit `5352f69` (tag `dac-v1.0.0`, 2026-12-22). The reports are regenerated in CI, and CI fails if a committed report differs from a fresh run.
+Every number below comes from a committed generated report or from a command run on commit `5352f69` (tag `dac-v1.0.0`, 2026-12-22), except the rule statuses and the Shadow-runs row, which were measured on 2026-12-29 for the promotion to `test`. The reports are regenerated in CI, and CI fails if a committed report differs from a fresh run.
 
 | Metric | Result | How it was measured, and on what data | Source |
 |---|---|---|---|
-| Rules | 16 Sigma rules, all `status: experimental` | Files in `rules/`. CI fails a rule with no case file, a missing ATT&CK tag or a missing false-positive note. | `rules/`, [fp_report.md](reports/fp_report.md) |
+| Rules | 16 Sigma rules, all `status: test` (promoted from `experimental` on 2026-12-29); none is `stable` | Files in `rules/`. CI fails a rule with no case file, a missing ATT&CK tag or a missing false-positive note. | `rules/`, [fp_report.md](reports/fp_report.md) |
 | ATT&CK tactics | 9 | Distinct tactics in the coverage table, from the rules' tags, each checked against Enterprise ATT&CK 20.1. | [attack_coverage.md](reports/attack_coverage.md) |
 | Technique coverage | 24 techniques: 11 replay-tested, 13 unit-tested only, 0 untested | The coverage matrix's rules: a replay counts only for the technique it records, lab housekeeping hits are not counted, and a parent technique gets no credit from its sub-techniques. | [attack_coverage.md](reports/attack_coverage.md) |
 | Rules with a replay of their attack | 11 of 16 | Rules with a `tests/replay.yml` entry not marked `lab_housekeeping`. Of the other 5, 4 have no public recording (certutil, net group member add, Office spawning a script host, wevtutil), and `win_security_audit_log_cleared` has only lab-housekeeping hits. | [tests/replay.yml](tests/replay.yml) |
@@ -126,7 +126,7 @@ Every number below comes from a committed generated report or from a command run
 | Precision on attack data | 0.85 (23 of 27 hits) | Hits on attack events over all hits on the 14 recordings. Each of the 11 rules with attack hits scores 1.00; the log-clear rule scores 0.00 (0 of 4). | [fp_report.md](reports/fp_report.md) |
 | Tuning: whoami rule | 559 to 67 hits on baseline B (-88.0%); baseline A 0 to 0; replay attack hits 2 to 2 | The pre-tuning rule is kept in `reports/tuning/` and measured on every run. This is a reduction on the synthetic baseline, whose behaviors and rates this project generated, not a forecast for a real network. | [fp_report.md](reports/fp_report.md#tuning-proc_creation_whoami_privilege_discovery) |
 | Backend output | 48 golden queries (16 rules × DuckDB, Splunk, Elastic) | `python -m dac build` diffed with `tests/golden/` in CI. Only DuckDB is executed. | `tests/golden/` |
-| Shadow-runs | 0 scheduled nightly runs on `main` yet; every rule at 0 of 7 | `python scripts/promote.py` on 2026-12-22, which reads the scheduled `nightly.yml` runs from the GitHub API. One manual run succeeded and is not counted. | GitHub Actions run history |
+| Shadow-runs | 8 scheduled nightly runs on `main` (2026-12-22 to 2026-12-29), all `success`; every rule had 8 consecutive clean runs (7 needed) and was promoted to `test`. After the status edit, every rule is at 0 of 7 toward `stable`. | `python scripts/promote.py` on 2026-12-29, which reads the scheduled `nightly.yml` runs from the GitHub API, and the same API without the `event` filter: 8 scheduled runs plus 1 manual run, which succeeded and is not counted. `python scripts/promote.py --ref HEAD` on the promotion commit gives 0 of 7 for all 16 rules. | GitHub Actions run history |
 
 ## Limitations
 
@@ -136,8 +136,8 @@ Every number below comes from a committed generated report or from a command run
 - **Security 4688 events are ignored.** The OTRF pipeline maps `process_creation` to Sysmon event 1 only, so a process start recorded only as Security 4688 is invisible to the process-creation rules. Baseline A also counts every Security event as benign, because the Security fields the pipeline reads have no process GUID to split them by.
 - **Four rules are unit-tested only.** No public recording at the pinned OTRF commit runs certutil download or decode, `net group`/`net localgroup /add`, an Office application starting a shell, or `wevtutil cl` (all 117 atomic Windows host recordings were scanned). Their evidence is synthetic unit cases, plus 0 hits on the 14 recordings.
 - **Residual risks of the whoami filter.** The filter cannot check that the share's host is a domain controller, so an attacker can host a share named `NETLOGON` and run whoami from a script on it. Parent-process spoofing can fake the `cmd.exe` parent. A quoted path such as `"\\host\NETLOGON\a.cmd x.bat"` counts as one script path and is still excluded. The rule is level `low`, and [benign_baselines.md](reports/benign_baselines.md#tuning-proc_creation_whoami_privilege_discovery) explains the trade-off.
-- **Shadow-run promotion has just started.** All 16 rules are `experimental`, and no scheduled nightly run had completed on `main` when this was written. A shadow-run replays the same pinned data every night, so it shows reproducibility, not behavior on new traffic.
-- **No human approval is enforced.** The ruleset on `main` requires a pull request and the four checks, with 0 approving reviews, because the repository has one maintainer. [pipeline-design.md](../docs/pipeline-design.md) asks for human approval; the M6 box for it stays open.
+- **Shadow-runs show reproducibility only.** All 16 rules reached `test` after 8 clean scheduled nightly runs (2026-12-22 to 2026-12-29), and none is `stable` yet. A shadow-run replays the same pinned data every night, so it shows reproducibility, not behavior on new traffic.
+- **No human approval is enforced.** The ruleset on `main` requires a pull request and the four checks, with 0 approving reviews, because the repository has one maintainer. [pipeline-design.md](../docs/pipeline-design.md) asks for human approval; the M6 branch-protection box is ticked with this note, and the human step is the maintainer's merge.
 - **No AI review step yet.** M8 is not built, so stage 7 of the pipeline design does not run.
 
 ## Lessons learned
@@ -151,7 +151,7 @@ Every number below comes from a committed generated report or from a command run
 
 - **M8, AI review in CI:** waiting on project 03, the detection review agent. The job would install the reviewer from a pinned git ref, run it on changed rules, turn its suggested events into test cases, and fail only on findings a test confirms.
 - **Project 08, AI detection-authoring pipeline** ([roadmap](../docs/roadmap.md#08-ai-detection-authoring-pipeline-planned-not-started)): agents draft a rule and its tests from a plain-text request and run them through this project's gates before a human sees a pull request.
-- Let the nightly shadow-runs accumulate and open the first promotion pull request after 7 clean scheduled runs.
+- Promote the 11 replay-tested rules to `stable` after 7 more clean scheduled nightly runs, counted after the status edit merges. The other five (certutil, net_group_member_add, office_spawn_script_host, wevtutil_clear_log, win_security_audit_log_cleared) are capped at `test` because they are not replay-tested on attack data.
 - Find or record public telemetry for the four unit-tested-only rules.
 - Run the Elastic queries in a local Elastic container, as [pipeline-design.md](../docs/pipeline-design.md#continuous-delivery-without-a-real-siem) lists for later.
 - Map Security 4688 to `process_creation` so the rules also see process starts recorded only by Windows auditing.
@@ -421,10 +421,10 @@ Decisions:
 
 ### Rule status lifecycle
 
-Every rule has `status: experimental`, `test` or `stable`; `tests/test_rule_cases.py::test_rule_metadata` rejects any other value. All 16 rules are `experimental` today. `scripts/promote.py` proposes promotions:
+Every rule has `status: experimental`, `test` or `stable`; `tests/test_rule_cases.py::test_rule_metadata` rejects any other value. All 16 rules are `test` today, promoted from `experimental` on 2026-12-29 after 8 clean scheduled runs; none is `stable`. The status edit changed every rule file, so `stable` needs 7 more clean scheduled runs counted after that edit merges. `scripts/promote.py` proposes promotions:
 
 - `experimental` -> `test`: at least 7 consecutive clean shadow-runs.
-- `test` -> `stable`: at least 7 consecutive clean shadow-runs, and the rule is replay-tested (a `tests/replay.yml` replay entry not marked `lab_housekeeping: true`, the same rule the coverage matrix uses). Today certutil, net_group_member_add, office_spawn_script_host and wevtutil (unit-tested only) and win_security_audit_log_cleared (lab housekeeping hits only) can reach `test` but not `stable`.
+- `test` -> `stable`: at least 7 consecutive clean shadow-runs, and the rule is replay-tested (a `tests/replay.yml` replay entry not marked `lab_housekeeping: true`, the same rule the coverage matrix uses). Today certutil, net_group_member_add, office_spawn_script_host and wevtutil (unit-tested only) and win_security_audit_log_cleared (lab housekeeping hits only) are capped at `test`: they cannot reach `stable`.
 - `stable` stays. One step per run of the script.
 - A rule with uncommitted changes versus `--ref` is not proposed.
 
