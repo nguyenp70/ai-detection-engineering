@@ -1,6 +1,6 @@
 title: Office Application Spawning a Shell or Script Host
 id: 95774bdf-d283-4ae1-a257-04e432373234
-status: experimental
+status: test
 description: >
   Detects an Office application starting a command shell, PowerShell, a script host or a
   common proxy binary. This is the usual result of a malicious macro or embedded object in a

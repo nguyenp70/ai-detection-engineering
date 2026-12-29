@@ -1,6 +1,6 @@
 title: Whoami Privilege or Group Enumeration
 id: 68f60a80-b859-430a-9b47-86bb38ce79ec
-status: experimental
+status: test
 description: >
   Detects whoami run with flags that list privileges or group memberships. Attackers use this
   to check whether the current token can escalate, for example through SeDebugPrivilege or

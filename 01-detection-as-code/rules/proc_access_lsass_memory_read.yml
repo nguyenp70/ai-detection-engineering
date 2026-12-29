@@ -1,6 +1,6 @@
 title: LSASS Opened With Memory Read Access
 id: 40b3b3cf-fea3-4557-a424-c2836402b60d
-status: experimental
+status: test
 description: >
   Detects a process opening lsass.exe with access rights that allow reading its memory, which
   is how credential dumpers such as procdump and Mimikatz get password hashes and tickets.

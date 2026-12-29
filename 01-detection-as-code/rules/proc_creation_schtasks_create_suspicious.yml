@@ -1,6 +1,6 @@
 title: Scheduled Task Created With Suspicious Action
 id: 6adabee8-b5c0-4c48-aa83-2a1d97a37d40
-status: experimental
+status: test
 description: >
   Detects schtasks.exe creating a task whose action runs a script interpreter or a file in a
   user-writable folder. Legitimate software usually installs tasks that run from Program Files.
