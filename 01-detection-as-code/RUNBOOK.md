@@ -5,7 +5,7 @@ How to ship, roll back, retire and promote rules. Background and the reasons for
 ## Ship
 
 1. Work on a branch and open a pull request. `main` accepts changes only through a pull request.
-2. Wait for the required checks (`Rules, build and tests`, `Dependency audit`, `Secret scan`) and `Release bundle`.
+2. Wait for the required checks: `Rules, build and tests`, `Dependency audit`, `Secret scan` and `Release bundle`.
 3. In the CI run, read the changelog in the run summary and download the `dac-release-bundle` artifact. `release.json` says whether merging publishes a release (`"publish": true`) and which tag it gets.
 4. Merge. The `Publish release` job on `main` tags `dac-vX.Y.Z` and publishes the release only when the bundle changed. A merge that changes no compiled query and no rule id, title, level or status publishes nothing.
 
