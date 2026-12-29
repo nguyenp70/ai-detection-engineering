@@ -1,6 +1,6 @@
 title: Process Memory Dump via Comsvcs.dll
 id: eabadd37-dc1c-4695-bd79-de9f5bb1bf1b
-status: experimental
+status: test
 description: >
   Detects rundll32 calling the MiniDump export of comsvcs.dll, by name or by its ordinal #24,
   including spellings with a sign or leading zeros such as #+24 or #024. This built-in technique is commonly used to dump LSASS without dropping a tool. It does not

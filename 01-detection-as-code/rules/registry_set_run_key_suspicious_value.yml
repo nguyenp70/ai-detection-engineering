@@ -1,6 +1,6 @@
 title: Run Key Value Points to Suspicious Location or Interpreter
 id: dd7a92af-96bc-443e-afa0-e8eb8ad0db53
-status: experimental
+status: test
 description: >
   Detects a Run or RunOnce registry value that launches a script interpreter or a file in a
   user-writable folder, including unexpanded environment variables such as %APPDATA% in

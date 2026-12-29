@@ -1,6 +1,6 @@
 title: PowerShell Encoded Command
 id: f97f1857-cf76-4dee-bbdd-a18889764b63
-status: experimental
+status: test
 description: >
   Detects PowerShell started with -EncodedCommand or one of its abbreviations. Base64-encoded
   commands hide the script from simple command-line review and are common in loaders.

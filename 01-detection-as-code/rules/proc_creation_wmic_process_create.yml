@@ -1,6 +1,6 @@
 title: Process Creation via WMIC
 id: 88a8bbcc-3398-47de-9aa6-699b9ae460eb
-status: experimental
+status: test
 description: >
   Detects wmic.exe starting a process with "process call create". Attackers use it to run
   commands locally or on a remote host through /node.

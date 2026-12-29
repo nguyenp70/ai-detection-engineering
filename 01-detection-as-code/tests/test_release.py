@@ -9,6 +9,7 @@ from __future__ import annotations
 import hashlib
 import json
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -24,6 +25,8 @@ from dac.release import BundleError, Changes, RuleRecord
 PROJECT_DIR = Path(__file__).resolve().parents[1]
 RULES_DIR = PROJECT_DIR / "rules"
 FIXTURE_RULES = ("proc_creation_wevtutil_clear_log", "proc_creation_whoami_privilege_discovery")
+# The fixture repo starts every rule at experimental, whatever the live rule's status is.
+STATUS_LINE = re.compile(r"^status: \w+$", re.MULTILINE)
 
 
 def record(rule: str = "r", **overrides: object) -> RuleRecord:
@@ -129,6 +132,7 @@ def repo(tmp_path: Path) -> Path:
     rules.mkdir(parents=True)
     for rule in FIXTURE_RULES:
         shutil.copy(RULES_DIR / f"{rule}.yml", rules)
+        set_status(root, rule, "experimental")
     _git(root, "init", "-q", "-b", "main")
     _commit(root, "Add two rules")
     return root
@@ -140,8 +144,7 @@ def bundle(repo: Path, out: Path) -> dict:
 
 def set_status(repo: Path, rule: str, status: str) -> None:
     path = repo / "proj" / "rules" / f"{rule}.yml"
-    path.write_text(path.read_text(encoding="utf-8").replace("status: experimental", f"status: {status}"),
-                    encoding="utf-8")
+    path.write_text(STATUS_LINE.sub(f"status: {status}", path.read_text(encoding="utf-8")), encoding="utf-8")
 
 
 def test_first_release_is_1_0_0(repo: Path, tmp_path: Path) -> None:

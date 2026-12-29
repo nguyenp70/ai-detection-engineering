@@ -1,6 +1,6 @@
 title: Local or Domain Account Created via Net.exe
 id: ee7cfd46-bcf1-4686-b51f-8e4ade9d08ed
-status: experimental
+status: test
 description: >
   Detects net.exe or net1.exe creating a user account. Attackers add accounts to keep access
   if their original foothold is removed.

@@ -1,6 +1,6 @@
 title: Security Audit Log Cleared
 id: 05ce779c-df7d-42d8-a652-02610250f1a5
-status: experimental
+status: test
 description: >
   Detects event 1102, which Windows writes to the Security log when that log is cleared by any
   method. It complements the wevtutil rule by catching clears done through the Event Viewer,

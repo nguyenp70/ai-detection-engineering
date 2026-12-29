@@ -1,6 +1,6 @@
 title: Account Added to a Local or Domain Group via Net.exe
 id: 827163af-1b60-4107-b063-9331123d90a3
-status: experimental
+status: test
 description: >
   Detects net.exe or net1.exe adding an account to a local group (net localgroup) or a domain
   group (net group), for example Administrators, Remote Desktop Users or Domain Admins.

@@ -1,6 +1,6 @@
 title: Mshta Running Remote or Inline Script
 id: f2b72279-6fef-4a84-ba4a-f51495822bc0
-status: experimental
+status: test
 description: >
   Detects mshta.exe loading an HTA from a URL or a UNC path (an SMB or WebDAV share), or
   running inline VBScript or JavaScript.

@@ -8,6 +8,7 @@ from __future__ import annotations
 import importlib.util
 import json
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -26,6 +27,8 @@ HOUSEKEEPING_ONLY = "win_security_audit_log_cleared"
 REPLAY_TESTED = "proc_access_lsass_memory_read"
 SHA_A = "a" * 40
 SHA_B = "b" * 40
+# Copies get the status a test asks for, whatever the live rule's status is.
+STATUS_LINE = re.compile(r"^status: \w+$", re.MULTILINE)
 
 
 def _load_script() -> Any:
@@ -79,8 +82,7 @@ def copy_rules(tmp_path: Path, statuses: dict[str, str]) -> Path:
     rules.mkdir(parents=True, exist_ok=True)
     for rule, status in statuses.items():
         text = (RULES_DIR / f"{rule}.yml").read_text(encoding="utf-8")
-        (rules / f"{rule}.yml").write_text(text.replace("status: experimental", f"status: {status}"),
-                                           encoding="utf-8")
+        (rules / f"{rule}.yml").write_text(STATUS_LINE.sub(f"status: {status}", text), encoding="utf-8")
     return rules
 
 
