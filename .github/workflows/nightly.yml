@@ -9,8 +9,8 @@
 #   4. benign hits differ from reports/fp_report.json, or the coverage matrix from reports/;
 #   5. any test is skipped.
 # Any other error (install, unit test, timeout) is a failure. Both open or update one issue.
-# No actions/cache and no pip cache, so the upstream files and the unpinned transitive
-# dependencies are fetched fresh every night.
+# No actions/cache and no pip cache, so the upstream files and the packages in the hash-pinned
+# lock (requirements.txt) are downloaded fresh every night and checked against their hashes.
 #
 # Scheduled runs on main are the shadow-runs that scripts/promote.py counts; manual runs are not.
 # GitHub disables the schedule of a public repository after 60 days with no activity; re-enable
@@ -48,11 +48,12 @@ jobs:
         with:
           python-version-file: 01-detection-as-code/.python-version
 
-      - name: Install requirements and the project
+      - name: Install the hash-locked requirements and the project
         id: install
         run: |
-          python -m pip install -r requirements.txt
-          python -m pip install --no-deps -e .
+          python -m pip install --require-hashes -r requirements.txt
+          python -m pip check
+          python -m pip install --no-deps --no-build-isolation -e .
 
       # Each check runs even when an earlier one failed, so the summary reports all of them.
       - name: Download and verify the OTRF recordings and the ATT&CK bundle

@@ -120,7 +120,7 @@ Every number below comes from a committed generated report or from a command run
 | Rules with a replay of their attack | 11 of 16 | Rules with a `tests/replay.yml` entry not marked `lab_housekeeping`. Of the other 5, 4 have no public recording (certutil, net group member add, Office spawning a script host, wevtutil), and `win_security_audit_log_cleared` has only lab-housekeeping hits. | [tests/replay.yml](tests/replay.yml) |
 | Replay pass rate | 224 of 224 checks pass | `test_replay_hit_count` asserts the exact hit count of every rule on every recording (16 rules × 14 recordings): 16 checks expect the hand-counted attack hits, 4 expect the lab's log clears, and 204 expect 0. Data: 14 OTRF recordings, 28,063 events. `python -m pytest -q tests/test_replay.py -k test_replay_hit_count`: 224 passed. | [tests/replay.yml](tests/replay.yml), [schema.md](reports/schema.md) |
 | Unit cases | 88 positive and 74 negative events, all passing | Synthetic events written for each rule in `tests/cases/`, run through the compiled DuckDB SQL. | `tests/cases/` |
-| Test suite | 627 passed; without the downloaded data, 334 passed and 293 skipped | `python -m pytest -q` with all 14 recordings and the ATT&CK bundle in `data/`, then with them moved aside. | local runs |
+| Test suite | 642 passed; without the downloaded data, 349 passed and 293 skipped | `python -m pytest -q` with all 14 recordings and the ATT&CK bundle in `data/`, then with them moved aside. | local runs |
 | False positives, baseline A | 4 hits, all `win_security_audit_log_cleared`; 0 for the other 15 rules | Hits on the 24,924 non-attack events of the 14 OTRF recordings. The 4 hits are the lab clearing the Security log before recording. | [fp_report.md](reports/fp_report.md) |
 | False positives, baseline B | 788 hits over 15 rules; the noisiest is `proc_access_lsass_memory_read` with 221 | Hits on 45,954 synthetic events (seed 1337, 40 workstations and 5 servers, 5 days). The generator and its rates were written by this project. | [fp_report.md](reports/fp_report.md), [benign_baselines.md](reports/benign_baselines.md) |
 | Precision on attack data | 0.85 (23 of 27 hits) | Hits on attack events over all hits on the 14 recordings. Each of the 11 rules with attack hits scores 1.00; the log-clear rule scores 0.00 (0 of 4). | [fp_report.md](reports/fp_report.md) |
@@ -251,8 +251,8 @@ One session is about 2-3 hours. Total: 12-17 sessions.
 
 ```bash
 source .venv/bin/activate
-pip install -r requirements.txt
-pip install --no-deps -e .
+pip install --require-hashes -r requirements.txt
+pip install --no-deps --no-build-isolation -e .
 python -m pytest -q
 python -m dac build
 python -m dac coverage    # needs the ATT&CK bundle from scripts/fetch_datasets.py
@@ -307,7 +307,7 @@ python -m pytest -q
 
 ## CI
 
-[`.github/workflows/ci.yml`](../.github/workflows/ci.yml) runs on every push and pull request, on Python 3.12 with `requirements.txt` and the project installed as in [Run it](#run-it). Any failing step fails the run. Project 02 is not built.
+[`.github/workflows/ci.yml`](../.github/workflows/ci.yml) runs on every push and pull request, on Python 3.12 with the [hash-pinned lock](#hash-pinned-dependencies) and the project installed as in [Run it](#run-it). Any failing step fails the run. Project 02 is not built.
 
 Job `Rules, build and tests`:
 
@@ -319,17 +319,23 @@ Job `Rules, build and tests`:
 6. [False-positive gate](#false-positive-gate): fetch `main`, then `python scripts/fp_gate.py --base-ref origin/main`.
 7. Upload the `dac-reports` artifact, also when an earlier step failed: `reports/` (the false-positive and precision report, the ATT&CK coverage table and Navigator layer, schema and baseline notes), `build/` (the compiled queries) and `test-results/pytest.xml`.
 
-Job `Dependency audit`: `pip-audit -r requirements.txt`.
+Job `Dependency audit`: install the lock with `--require-hashes`, run `pip check`, then `pip-audit --strict`, which audits the packages installed in that environment (exactly the lock's), not a fresh resolution of a requirements file.
 
 Job `Release bundle`: the release dry run. `python -m dac bundle --out-dir dist`, `sha256sum -c SHA256SUMS`, the changelog in the run summary, and the `dac-release-bundle` artifact. It runs on every push and pull request and publishes nothing.
 
 Job `Publish release`: runs only on a push to `main` whose bundle differs from the latest release, after the other four jobs pass. It is skipped on pull requests. See [Release](#release).
 
-Job `Secret scan`: [gitleaks-action](https://github.com/gitleaks/gitleaks-action) v3.0.0, which runs gitleaks 8.24.3 on the commits of the push or pull request (full-depth checkout). It needs no stored secret: `GITHUB_TOKEN` is the automatic per-run token, used read-only to list a pull request's commits, and PR comments are turned off. The action needs no license key for a repository owned by a personal account, as this one is. If the repository moves to an organization, the action needs a free `GITLEAKS_LICENSE` key from gitleaks.io. The action's own code is under the Gitleaks-Action end-user license, not an open-source one. The full history had no findings with gitleaks 8.24.3 when the job was added.
+Job `Secret scan`: gitleaks 8.30.1 from the official release, downloaded over HTTPS by [`.github/scripts/install-gitleaks.sh`](../.github/scripts/install-gitleaks.sh). The script fails unless the release's `gitleaks_8.30.1_checksums.txt` lists the SHA-256 pinned in the script and the tarball has that SHA-256. [`.github/scripts/gitleaks-scan.sh`](../.github/scripts/gitleaks-scan.sh) then scans the new commits of the event (full-depth checkout), with `--redact`:
+
+- pull request: every commit in the test merge commit that is not in the base commit;
+- push: every commit in the new tip that is not in the previous tip. A new branch, or one whose previous tip is no longer in the clone, is scanned against `main`;
+- the range is a set of commits, not a first-parent walk, so commits brought in through a merge's second parent are scanned, and `--diff-merges=first-parent` also scans each merge commit's own diff (a secret added while resolving a merge).
+
+The job uses only `contents: read`: the commit range comes from git, not the API. It needs no stored secret and no gitleaks license. It replaced gitleaks-action v3.0.0, which ran gitleaks 8.24.3 without a checksum check, scanned pushes with `--no-merges --first-parent`, and skipped a push with an empty commit list, such as a new branch. Dependabot does not update the gitleaks pin; see the comment at the top of `install-gitleaks.sh` to move to a new release. A [weekly scan](#full-history-secret-scan) covers the full history.
 
 The coverage reports in the artifact are the ATT&CK coverage matrix (`reports/attack_coverage.md` and the Navigator layer) and the replay results: `reports/fp_report.md` lists, per rule, the attack hits on the replay recordings, the benign hits and precision, and `test-results/pytest.xml` shows which rule passed on which recording. Code coverage is not measured.
 
-The workflow token is read-only (`contents: read`; the secret scan job adds `pull-requests: read`) in every job except `Publish release`, which gets `contents`, `id-token` and `attestations` write to publish on `main` (see [Release](#release)). Checkout does not keep credentials, no stored secrets are used, and the trigger is `pull_request`, never `pull_request_target`. Third-party actions are pinned to full commit SHAs with the release tag in a comment.
+The workflow token is read-only (`contents: read`) in every job except `Publish release`, which gets `contents`, `id-token` and `attestations` write to publish on `main` (see [Release](#release)). Checkout does not keep credentials, no stored secrets are used, and the trigger is `pull_request`, never `pull_request_target`. Third-party actions are pinned to full commit SHAs with the release tag in a comment.
 
 ### pySigma validators
 
@@ -359,7 +365,39 @@ The gate was shown failing: replacing the tuned whoami rule with its pre-tuning 
 
 ### Dependabot
 
-`.github/dependabot.yml` opens weekly update pull requests for project 01's `requirements.txt` (pip) and for the actions in `.github/workflows/` (github-actions). Dependabot updates a SHA-pinned action's SHA and the release tag in its comment together, so the pins stay current. Each update pull request runs CI, so the golden-file, replay, false-positive and audit gates decide whether it can merge. Project 02's requirements are not included: CI does not install or test project 02, so an update pull request for it would pass CI without any of its tests running. It should be added when CI builds project 02.
+`.github/dependabot.yml` opens weekly update pull requests for project 01's pip dependencies and for the actions in `.github/workflows/` (github-actions). For pip, Dependabot bumps the pin in `requirements.in` and regenerates the lock `requirements.txt` with pip-compile, keeping its `--generate-hashes`, `--allow-unsafe` and `--strip-extras` options (see [Hash-pinned dependencies](#hash-pinned-dependencies)). Dependabot updates a SHA-pinned action's SHA and the release tag in its comment together, so the pins stay current. It does not update the gitleaks version in `.github/scripts/install-gitleaks.sh`. Each update pull request runs CI, so the golden-file, replay, false-positive, lock and audit gates decide whether it can merge. Project 02's requirements are not included: CI does not install or test project 02, so an update pull request for it would pass CI without any of its tests running. It should be added when CI builds project 02.
+
+### Hash-pinned dependencies
+
+| File | Role |
+|---|---|
+| `requirements.in` | The top-level dependencies, each pinned with `==`. Edit this file. |
+| `requirements.txt` | The lock compiled from it by [pip-tools](https://github.com/jazzband/pip-tools) (`pip-compile`, pinned in `requirements.in`): every direct and transitive dependency, pinned, with the SHA-256 of every file PyPI has for that version, and a `# via` note naming what needs it. Do not edit it by hand. |
+
+Every CI and nightly job installs the lock with `pip install --require-hashes -r requirements.txt`, so pip refuses any file whose hash is not in the lock, and then runs `pip check`. The project itself is installed with `--no-deps --no-build-isolation -e .`, so its build backend (setuptools) is the hash-checked one from the lock rather than a separate unhashed download. This covers the `Release bundle` job, whose output is attested and released.
+
+Regenerate the lock after editing `requirements.in`, in the project venv:
+
+```bash
+pip-compile --allow-unsafe --generate-hashes --output-file=requirements.txt --strip-extras requirements.in
+pip install --require-hashes -r requirements.txt && pip check
+pip-audit --skip-editable
+```
+
+pip-compile keeps the existing pins of `requirements.txt` where they still fit, so only what the edit needs changes. Add `--upgrade-package <name>` to move one transitive dependency, or `--upgrade` to move them all. `tests/test_requirements_lock.py` fails when the lock is out of date: a pin in `requirements.in` that is missing from the lock or has another version, a lock entry with no hash, or a lock entry that nothing in `requirements.in` needs any more. The header must also show the command above, because Dependabot reads its options from there.
+
+Platforms: the hashes are not platform-specific. pip-compile records every wheel and the sdist of each pinned version, so the same lock installs on Linux (CI: `ubuntu-24.04`, Python 3.12) and macOS. When the lock was generated (on macOS, Python 3.12.16), each of the 51 entries had a hash for a wheel that installs on Linux x86_64 CPython 3.12 and one that installs on macOS arm64, checked against PyPI's file list. The resolution itself is for Python 3.12. The only platform markers in the tree are Windows-only (`colorama` for pytest and click), so Linux and macOS resolve the same set; Windows is not supported.
+
+Why pip-tools and this file layout: Dependabot's `pip` ecosystem supports pip-compile projects, where a `.in` file is compiled into a `.txt` file. Its updater ([`pip_compile_file_updater.rb`](https://github.com/dependabot/dependabot-core/blob/main/python/lib/dependabot/python/file_updater/pip_compile_file_updater.rb)) finds `.in` files, matches each to the `.txt` whose header names it in `--output-file`, and reruns `pip-compile` with `--generate-hashes` when the old file has hashes, `--allow-unsafe` when it pins pip or setuptools, and `--strip-extras` when the header has it. [GitHub's list of supported ecosystems](https://docs.github.com/en/code-security/dependabot/ecosystems-supported-by-dependabot/supported-ecosystems-and-repositories) lists `pip-compile` under the `pip` ecosystem. A lock with another name (for example `requirements.lock`) next to a hand-edited `requirements.txt` would not be recompiled, so every Dependabot pull request would fail the lock test. That updater runs only pip-compile, never `uv pip compile`. Dependabot's separate `uv` ecosystem updates `uv.lock` projects, which would mean restructuring the project around `pyproject.toml`, so uv was not used.
+
+### Full-history secret scan
+
+[`.github/workflows/secret-scan.yml`](../.github/workflows/secret-scan.yml) runs every Monday at 04:41 UTC and on manual dispatch. The top-level token has no permissions.
+
+- Job `Scan all refs` (`contents: read`, `persist-credentials: false`): fetch every branch, tag and pull request head (`refs/pull/N/head` stays public after its branch is deleted), install the same verified gitleaks 8.30.1, and scan every commit reachable from any of them, merge diffs included. A new gitleaks rule therefore also checks old commits.
+- Job `Open or update the secret scan issue` (`issues: write` only, no checkout, runs no repository code): runs when the scan did not succeed on `main`. It comments on the oldest open issue labeled `secret-scan-failure`, or opens "Full-history secret scan failed" if none is open, so there are no duplicate issues. The issue holds only the run link; the findings stay in the run log, redacted. See [RUNBOOK.md](RUNBOOK.md#secret-scan-failure-issue).
+
+The workflow is not a required check and does not run on pull requests. Like the nightly, its schedule is disabled after 60 days with no activity in the repository.
 
 ### Required checks
 
@@ -380,7 +418,8 @@ python -m dac build && diff -r build tests/golden
 python -m dac coverage && git diff --exit-code reports/
 python -m pytest -q -rs      # the summary must show no "skipped"
 python scripts/fp_gate.py --base-ref origin/main
-pip-audit -r requirements.txt
+pip-audit --skip-editable    # the installed environment; the editable project is not on PyPI
+pytest -q tests/test_requirements_lock.py
 rm -rf dist && python -m dac bundle --out-dir dist && (cd dist && sha256sum -c SHA256SUMS)
 git fetch origin main && python scripts/promote.py
 ```
@@ -432,7 +471,7 @@ The script reads the history, prints each rule's status, its clean-run count out
 
 | Point | Decision | Reason |
 |---|---|---|
-| What a shadow-run is | One **scheduled** run of `.github/workflows/nightly.yml` on `main` (see [Nightly replay](#nightly-replay)). A run is **clean for a rule** when it concluded `success` and the rule file at the run's `head_sha` has the same git blob as the rule at `origin/main`. `workflow_dispatch` runs are not counted. | There is no production traffic or fresh public data. The recordings and the ATT&CK bundle are hash-pinned, so a clean run shows the rule's results reproduce on a fresh runner with fresh dependency resolution. It does not show behavior on new traffic. Counting only scheduled runs stops anyone reaching N by clicking "Run workflow" N times. |
+| What a shadow-run is | One **scheduled** run of `.github/workflows/nightly.yml` on `main` (see [Nightly replay](#nightly-replay)). A run is **clean for a rule** when it concluded `success` and the rule file at the run's `head_sha` has the same git blob as the rule at `origin/main`. `workflow_dispatch` runs are not counted. | There is no production traffic or fresh public data. The recordings and the ATT&CK bundle are hash-pinned, so a clean run shows the rule's results reproduce on a fresh runner with a fresh, hash-checked install of the locked dependencies. It does not show behavior on new traffic. Counting only scheduled runs stops anyone reaching N by clicking "Run workflow" N times. |
 | N | **7** consecutive clean scheduled runs, counted back from the newest and stopping at the first run that is not `success` or whose rule blob differs. It applies to each step. The status edit changes the file, so the count starts again after a promotion. | Seven nightly runs is one week, which spans a weekly Dependabot cycle and the weekly runner-image update. A rule can reach `stable` in two weeks at the earliest. |
 | Extra condition for `stable` | The rule must be replay-tested. | `stable` should mean the rule fired on recorded attack telemetry; a week of reproducible synthetic results is not enough on its own. |
 | Where the history lives | In the GitHub Actions run history of `nightly.yml`, read from the public REST API without a token (`GET /repos/nguyenp70/ai-detection-engineering/actions/workflows/nightly.yml/runs?branch=main&event=schedule&status=completed&per_page=100`), or from a saved response with `--runs-file`. Nothing is committed. | The nightly workflow has only `contents: read` and `issues: write`, so it cannot commit. GitHub keeps run records and conclusions after their logs expire. The promotion pull request records the evidence: the script prints the run URLs for its description. No past run was invented; until the nightly has run on `main` the history is empty, and before `nightly.yml` is on `main` the API returns 404 and the script exits 1. |
@@ -443,16 +482,16 @@ Limit: shadow-runs replay the same pinned recordings and synthetic events every 
 
 [`.github/workflows/nightly.yml`](../.github/workflows/nightly.yml) runs every day at 05:23 UTC and on manual dispatch (`workflow_dispatch`). The top-level token has no permissions.
 
-- Job `Replay all rules` (`contents: read`): install the requirements, download and hash-check every OTRF zip and the ATT&CK bundle with no cache, build and diff against `tests/golden`, run the full pytest suite, fail on any skipped test, and run the false-positive gate. Each check runs even when an earlier one failed. `scripts/nightly_summary.py` writes a summary (each check's outcome, the pytest counts, failed and skipped tests) to the run page and the `nightly-results` artifact.
+- Job `Replay all rules` (`contents: read`): install the hash-pinned lock with `--require-hashes`, download and hash-check every OTRF zip and the ATT&CK bundle with no cache, build and diff against `tests/golden`, run the full pytest suite, fail on any skipped test, and run the false-positive gate. Each check runs even when an earlier one failed. `scripts/nightly_summary.py` writes a summary (each check's outcome, the pytest counts, failed and skipped tests) to the run page and the `nightly-results` artifact.
 - Job `Open or update the failure issue` (`issues: write` only, no checkout): runs when the replay job did not succeed on `main`.
 
 | Point | Decision | Reason |
 |---|---|---|
-| Drift | Any difference between tonight's fresh results and the committed expectations when nothing in the repository changed: (1) a pinned OTRF zip or the ATT&CK bundle fails to download or its SHA-256 differs; (2) `python -m dac build` differs from `tests/golden`; (3) a replay count differs from `tests/replay.yml`; (4) benign hits differ from `reports/fp_report.json`, or the coverage matrix differs from `reports/` (the `test_committed_*_matches_a_fresh_run` tests); (5) any test is skipped. Any other error (install, unit test, timeout) is a failure. Both open the issue. The nightly uses no `actions/cache` and no pip cache, so upstream files and the transitive dependencies (not pinned in `requirements.txt`) are fetched fresh. `pip-audit` is not run. | The inputs are pinned, so drift can only come from the environment: upstream file availability, transitive dependency resolution, the runner image or the Python patch release. CI caches the zips and pip downloads and would miss these. A new advisory says nothing about rule behavior and would reset every rule's shadow-run count; CI's `Dependency audit` and Dependabot cover advisories. |
+| Drift | Any difference between tonight's fresh results and the committed expectations when nothing in the repository changed: (1) a pinned OTRF zip or the ATT&CK bundle fails to download or its SHA-256 differs; (2) `python -m dac build` differs from `tests/golden`; (3) a replay count differs from `tests/replay.yml`; (4) benign hits differ from `reports/fp_report.json`, or the coverage matrix differs from `reports/` (the `test_committed_*_matches_a_fresh_run` tests); (5) any test is skipped. Any other error (install, unit test, timeout) is a failure. Both open the issue. The nightly uses no `actions/cache` and no pip cache, so upstream files and every package in the hash-pinned lock `requirements.txt` are downloaded fresh and hash-checked. `pip-audit` is not run. | The inputs are pinned, so drift can only come from the environment: upstream file availability (the recordings, the bundle and the locked packages on PyPI), the runner image or the Python patch release. Dependency versions change only in a pull request that updates the lock, where CI checks them. CI caches the zips and pip downloads and would miss these. A new advisory says nothing about rule behavior and would reset every rule's shadow-run count; CI's `Dependency audit` and Dependabot cover advisories. |
 | Duplicate issues | At most one open issue labeled `nightly-failure`. A failed run creates the label if needed (`gh label create --force`), comments on the oldest open issue with that label, or opens "Nightly replay failed" if none is open. Nothing happens on success. A human closes the issue after the fix, and the next failure opens a new one. Only runs on `main` touch issues. | One issue per incident, with one comment per failed night, keeps the history in one place. A label lookup is exact and not delayed by the search index, unlike a title search. Only users with triage access can add labels, so outsiders cannot redirect the bot's comments. |
 
 GitHub disables a public repository's scheduled workflows after 60 days with no activity; re-enable it in the Actions tab.
 
 ### Runbook
 
-[RUNBOOK.md](RUNBOOK.md): how to ship, verify a release, roll back (revert and rebuild), retire a rule, promote or demote a rule, and handle the nightly failure issue.
+[RUNBOOK.md](RUNBOOK.md): how to ship, verify a release, roll back (revert and rebuild), retire a rule, promote or demote a rule, handle the nightly and secret scan failure issues, update dependencies, and the [repository settings checklist](RUNBOOK.md#repository-settings-maintainer) (not yet verified).

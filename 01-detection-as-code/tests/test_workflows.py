@@ -1,8 +1,9 @@
-"""The CI and nightly workflows keep their security settings and the documented job names.
+"""The CI, nightly and secret scan workflows keep their security settings and job names.
 
 Checks: actions pinned to full commit SHAs with a release-tag comment, no
-``pull_request_target``, no stored secrets, read-only tokens except the release and issue jobs,
-and the job names that the ruleset's required checks and the README refer to.
+``pull_request_target``, no stored secrets, no checkout that keeps credentials, read-only tokens
+except the release and issue jobs, hash-checked installs, the pinned and checksum-verified
+gitleaks download, and the job names that the ruleset's required checks and the README refer to.
 """
 from __future__ import annotations
 
@@ -14,8 +15,10 @@ import pytest
 import yaml
 
 PROJECT_DIR = Path(__file__).resolve().parents[1]
-WORKFLOWS_DIR = PROJECT_DIR.parent / ".github" / "workflows"
-WORKFLOW_FILES = ("ci.yml", "nightly.yml")
+GITHUB_DIR = PROJECT_DIR.parent / ".github"
+WORKFLOWS_DIR = GITHUB_DIR / "workflows"
+WORKFLOW_FILES = ("ci.yml", "nightly.yml", "secret-scan.yml")
+GITLEAKS_VERSION = "8.30.1"
 PINNED_USES = re.compile(r"^\s*(- )?uses: [\w.-]+/[\w./-]+@[0-9a-f]{40} # v\d")
 CI_JOB_NAMES = {"Rules, build and tests", "Dependency audit", "Secret scan", "Release bundle", "Publish release"}
 WRITE = "write"
@@ -51,10 +54,72 @@ def test_ci_permissions() -> None:
     jobs = workflow["jobs"]
     assert workflow["permissions"] == {"contents": "read"}
     assert jobs["release"]["permissions"] == {"contents": WRITE, "id-token": WRITE, "attestations": WRITE}
-    assert jobs["secrets"]["permissions"] == {"contents": "read", "pull-requests": "read"}
     for job_id, job in jobs.items():
         if job_id != "release":
             assert WRITE not in (job.get("permissions") or {}).values(), job_id
+
+
+@pytest.mark.parametrize("name", WORKFLOW_FILES)
+def test_checkouts_do_not_keep_credentials(name: str) -> None:
+    steps = [step for job in load(name)["jobs"].values() for step in job.get("steps", [])
+             if "actions/checkout" in step.get("uses", "")]
+    assert steps
+    assert all(step["with"]["persist-credentials"] is False for step in steps)
+
+
+def install_commands(name: str) -> list[str]:
+    return [line.strip() for job in load(name)["jobs"].values() for step in job.get("steps", [])
+            for line in step.get("run", "").splitlines() if "pip install" in line]
+
+
+@pytest.mark.parametrize("name", ("ci.yml", "nightly.yml"))
+def test_requirements_are_installed_with_hash_checking(name: str) -> None:
+    commands = install_commands(name)
+    locked = [command for command in commands if "-r requirements.txt" in command]
+    assert locked and all("--require-hashes" in command for command in locked)
+    project = [command for command in commands if command not in locked]
+    assert all(command.endswith("--no-deps --no-build-isolation -e .") for command in project)
+
+
+def test_ci_secret_scan_uses_the_verified_gitleaks_release() -> None:
+    secrets = load("ci.yml")["jobs"]["secrets"]
+    assert "permissions" not in secrets
+    assert not any("gitleaks-action" in step.get("uses", "") for step in secrets["steps"])
+    checkout = secrets["steps"][0]
+    assert "actions/checkout" in checkout["uses"] and checkout["with"]["fetch-depth"] == 0
+    runs = [step.get("run") for step in secrets["steps"][1:]]
+    assert runs == ["bash .github/scripts/install-gitleaks.sh", "bash .github/scripts/gitleaks-scan.sh"]
+
+
+def test_gitleaks_install_pins_the_version_and_checks_both_checksums() -> None:
+    script = (GITHUB_DIR / "scripts" / "install-gitleaks.sh").read_text(encoding="utf-8")
+    assert f'GITLEAKS_VERSION="{GITLEAKS_VERSION}"' in script
+    assert re.search(r'^GITLEAKS_SHA256="[0-9a-f]{64}"$', script, re.M)
+    assert "--proto '=https'" in script
+    assert 'grep -qxF "$GITLEAKS_SHA256  $tarball" "$checksums"' in script
+    assert "sha256sum --check --strict" in script
+
+
+def test_gitleaks_scan_covers_merges_and_has_no_first_parent_walk() -> None:
+    script = (GITHUB_DIR / "scripts" / "gitleaks-scan.sh").read_text(encoding="utf-8")
+    assert "--diff-merges=first-parent" in script
+    assert "--no-merges" not in script
+    assert "--first-parent " not in script
+
+
+def test_secret_scan_workflow_triggers_and_permissions() -> None:
+    workflow = load("secret-scan.yml")
+    assert set(triggers(workflow)) == {"schedule", "workflow_dispatch"}
+    assert workflow["permissions"] == {}
+    jobs = workflow["jobs"]
+    assert set(jobs) == {"scan", "report"}
+    assert jobs["scan"]["permissions"] == {"contents": "read"}
+    assert jobs["report"]["permissions"] == {"issues": WRITE}
+    assert "refs/heads/main" in jobs["report"]["if"]
+    assert not any("uses" in step for step in jobs["report"]["steps"])
+    runs = [step.get("run", "") for step in jobs["scan"]["steps"]]
+    assert "bash .github/scripts/gitleaks-scan.sh" in runs
+    assert any("+refs/pull/*/head" in run for run in runs)
 
 
 def test_ci_release_runs_only_on_main_after_every_gate() -> None:
