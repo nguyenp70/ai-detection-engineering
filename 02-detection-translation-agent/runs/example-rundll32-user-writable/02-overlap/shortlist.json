@@ -1,0 +1,64 @@
+{
+  "rules": [
+    {
+      "rule": "proc_creation_comsvcs_minidump",
+      "same_logsource": true,
+      "score": 8,
+      "shared_fields": [
+        "CommandLine",
+        "Image",
+        "OriginalFileName"
+      ],
+      "shared_techniques": [
+        "T1218.011"
+      ]
+    },
+    {
+      "rule": "proc_creation_office_spawn_script_host",
+      "same_logsource": true,
+      "score": 6,
+      "shared_fields": [
+        "CommandLine",
+        "Image",
+        "OriginalFileName",
+        "ParentImage"
+      ],
+      "shared_techniques": []
+    },
+    {
+      "rule": "proc_creation_whoami_privilege_discovery",
+      "same_logsource": true,
+      "score": 6,
+      "shared_fields": [
+        "CommandLine",
+        "Image",
+        "OriginalFileName",
+        "ParentImage"
+      ],
+      "shared_techniques": []
+    },
+    {
+      "rule": "proc_creation_certutil_download_decode",
+      "same_logsource": true,
+      "score": 5,
+      "shared_fields": [
+        "CommandLine",
+        "Image",
+        "OriginalFileName"
+      ],
+      "shared_techniques": []
+    },
+    {
+      "rule": "proc_creation_mshta_remote_or_inline_script",
+      "same_logsource": true,
+      "score": 5,
+      "shared_fields": [
+        "CommandLine",
+        "Image",
+        "OriginalFileName"
+      ],
+      "shared_techniques": []
+    }
+  ],
+  "schema_version": 1
+}

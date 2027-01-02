@@ -8,7 +8,7 @@ from pathlib import Path
 
 from conftest import EXAMPLE_SPEC, needs_bundle, read_json, write_json
 from translator.paths import PROJECT_DIR
-from translator.runs import DECISION_FILE, OVERLAP_FILE, SPEC_FILE, load_run
+from translator.runs import DECISION_FILE, EVENT_HITS_FILE, OVERLAP_FILE, SHORTLIST_FILE, SPEC_FILE, load_run
 
 
 def translator(*args: str | Path) -> subprocess.CompletedProcess[str]:
@@ -24,7 +24,8 @@ def translator(*args: str | Path) -> subprocess.CompletedProcess[str]:
 def test_help_lists_the_commands() -> None:
     result = translator("--help")
     assert result.returncode == 0
-    for command in ("init-run", "record-step", "check", "attack-validate", "decide"):
+    for command in ("init-run", "record-step", "check", "attack-validate", "decide", "shortlist", "run-events",
+                    "scaffold", "prepare-validate", "harness", "apply", "report", "dry-run"):
         assert command in result.stdout
 
 
@@ -75,7 +76,11 @@ def test_check_spec_passes_then_fails_after_freeze_and_edit(tmp_path: Path) -> N
 def test_check_of_a_missing_artifact_fails(tmp_path: Path) -> None:
     run_dir = _init_run(tmp_path)
     result = translator("check", "overlap", run_dir)
-    assert (result.returncode, result.stdout.splitlines()) == (1, [f"{OVERLAP_FILE}: missing"])
+    assert (result.returncode, result.stdout.splitlines()) == (1, [
+        f"{OVERLAP_FILE}: missing",
+        f"{SHORTLIST_FILE}: missing; run `python -m translator shortlist`",
+        f"{EVENT_HITS_FILE}: missing; run `python -m translator run-events`",
+    ])
 
 
 def test_decide_records_the_answer_verbatim(tmp_path: Path) -> None:

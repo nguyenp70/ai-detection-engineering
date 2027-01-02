@@ -17,10 +17,14 @@ from dac.operational import validate_operational
 from translator.attack import validate_mapping
 from translator.runs import (
     ATTACK_CHECK_FILE,
+    CANDIDATE_FILE,
     DECISION_FILE,
+    EVENT_HITS_FILE,
+    NOTES_FILE,
     OVERLAP_FILE,
     REQUEST_FILE,
     RUN_FILE,
+    SHORTLIST_FILE,
     SOURCE_RULE_FILE,
     SPEC_FILE,
     load_run,
@@ -28,14 +32,15 @@ from translator.runs import (
     write_json,
 )
 from translator.scenarios import event_problems, schema_for
-from translator.schemas import Decision, Overlap, Spec
+from translator.schemas import Decision, EventHits, Overlap, Shortlist, Spec
 
 # The artifacts each stage's ``check --freeze`` records; source_rule.txt only when it exists.
 STAGE_ARTIFACTS = {
     "request": (REQUEST_FILE, SOURCE_RULE_FILE),
     "spec": (SPEC_FILE, ATTACK_CHECK_FILE),
-    "overlap": (OVERLAP_FILE,),
+    "overlap": (SHORTLIST_FILE, EVENT_HITS_FILE, OVERLAP_FILE),
     "decision": (DECISION_FILE,),
+    "candidate": (CANDIDATE_FILE, NOTES_FILE),
 }
 
 
@@ -69,7 +74,8 @@ def _validate(model: type[BaseModel], run_dir: Path, name: str) -> tuple[Any, li
         return None, _error_messages(name, error)
 
 
-def _frozen_problems(run_dir: Path) -> list[str]:
+def frozen_problems(run_dir: Path) -> list[str]:
+    """One problem per artifact frozen by an earlier stage that is missing or changed."""
     try:
         changed = verify_frozen(run_dir)
     except (OSError, ValueError) as error:
@@ -115,7 +121,7 @@ def check_request(run_dir: Path) -> list[str]:
         load_run(run_dir)
     except (OSError, ValueError) as error:
         return problems + [f"{RUN_FILE}: not valid: {error}"]
-    return problems + _frozen_problems(run_dir)
+    return problems + frozen_problems(run_dir)
 
 
 def check_attack(run_dir: Path, attack: Any) -> list[str]:
@@ -195,7 +201,7 @@ def check_spec(run_dir: Path, partial: bool = False) -> list[str]:
     ``partial`` allows missing top-level sections and validates the present ones. On an ATT&CK
     pass, writes 01-spec/attack_check.json with the technique names.
     """
-    problems = _frozen_problems(run_dir)
+    problems = frozen_problems(run_dir)
     data, read_problems = _read_json(run_dir, SPEC_FILE)
     if data is None:
         return problems + read_problems
@@ -210,9 +216,28 @@ def check_spec(run_dir: Path, partial: bool = False) -> list[str]:
 
 
 def check_overlap(run_dir: Path) -> list[str]:
-    """Validate 02-overlap/overlap.json, including the extend_rule and why_not_needed rules."""
-    _, problems = _validate(Overlap, run_dir, OVERLAP_FILE)
-    return _frozen_problems(run_dir) + problems
+    """Validate 02-overlap/overlap.json against the code's shortlist and event hits.
+
+    Besides the extend_rule and why_not_needed rules, compared_rules must include every rule
+    of shortlist.json, and the verdict cannot be ``new`` when an existing rule matches every
+    attack event of the spec (event_hits.json).
+    """
+    overlap, problems = _validate(Overlap, run_dir, OVERLAP_FILE)
+    shortlist, shortlist_problems = _validate(Shortlist, run_dir, SHORTLIST_FILE)
+    event_hits, hits_problems = _validate(EventHits, run_dir, EVENT_HITS_FILE)
+    problems += [f"{problem}; run `python -m translator shortlist`" for problem in shortlist_problems]
+    problems += [f"{problem}; run `python -m translator run-events`" for problem in hits_problems]
+    if overlap is not None and shortlist is not None:
+        missing = [entry.rule for entry in shortlist.rules if entry.rule not in overlap.compared_rules]
+        if missing:
+            problems.append(f"{OVERLAP_FILE}: compared_rules: missing shortlisted rules: {', '.join(missing)}")
+    if overlap is not None and event_hits is not None and overlap.verdict == "new":
+        covering = [hits.rule for hits in event_hits.rules if hits.matches_all_attack]
+        if covering:
+            problems.append(
+                f"{OVERLAP_FILE}: verdict: cannot be new, {', '.join(covering)} already matches every attack event"
+            )
+    return frozen_problems(run_dir) + problems
 
 
 def check_decision(run_dir: Path) -> list[str]:
@@ -221,7 +246,7 @@ def check_decision(run_dir: Path) -> list[str]:
     The verdict must equal the overlap verdict, and a partial or duplicate verdict needs the
     user's answer: the pipeline only goes on past an overlap when the user said so.
     """
-    problems = _frozen_problems(run_dir)
+    problems = frozen_problems(run_dir)
     decision, decision_problems = _validate(Decision, run_dir, DECISION_FILE)
     overlap, overlap_problems = _validate(Overlap, run_dir, OVERLAP_FILE)
     problems += decision_problems + overlap_problems

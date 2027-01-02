@@ -11,14 +11,21 @@ import sys
 from collections.abc import Callable, Sequence
 from pathlib import Path
 
+from translator.apply import apply_to_project
 from translator.checks import CHECKS, check_attack, stage_artifacts
+from translator.dryrun import dry_run
+from translator.harness import prepare_validate, run_harness
+from translator.overlap import run_events, shortlist
 from translator.paths import KIRO_WORKFLOWS_DIR, REPO_DIR, RUNS_DIR
+from translator.report import report
 from translator.runs import DECISION_FILE, OVERLAP_FILE, SPEC_FILE, freeze, init_run, record_step, write_json
 from translator.schemas import SOURCE_LANGUAGES, Decision, Overlap
+from translator.template import SOURCES, STAGES, check_candidate, scaffold
 
 logger = logging.getLogger("translator")
 
 PASS, FAIL = 0, 1
+CANDIDATE = "candidate"
 
 
 def _display_path(path: Path) -> str:
@@ -55,12 +62,23 @@ def cmd_record_step(args: argparse.Namespace) -> int:
     return PASS
 
 
-def cmd_check(args: argparse.Namespace) -> int:
+def _check_problems(args: argparse.Namespace) -> list[str]:
+    if args.stage == CANDIDATE:
+        if args.freeze and args.source != "author":
+            return [f"check {CANDIDATE}: --freeze applies only to --source author"]
+        return check_candidate(args.run_dir, source=args.source, stage=args.candidate_stage)
+    if args.source is not None or args.candidate_stage is not None:
+        return [f"check {args.stage}: --source and --stage apply only to check {CANDIDATE}"]
     check = CHECKS[args.stage]
     if args.partial and args.stage != "spec":
-        return _report([f"check {args.stage}: --partial applies only to the spec stage"], "")
-    problems = check(args.run_dir, partial=True) if args.partial else check(args.run_dir)
-    status = _report(problems, f"check {args.stage}: passed")
+        return [f"check {args.stage}: --partial applies only to the spec stage"]
+    return check(args.run_dir, partial=True) if args.partial else check(args.run_dir)
+
+
+def cmd_check(args: argparse.Namespace) -> int:
+    if args.stage == CANDIDATE and args.source is None:
+        args.source = "author"
+    status = _report(_check_problems(args), f"check {args.stage}: passed")
     if status == PASS and args.freeze:
         frozen = freeze(args.run_dir, stage_artifacts(args.run_dir, args.stage))
         print(f"froze {', '.join(sorted(frozen))}")
@@ -90,6 +108,69 @@ def cmd_decide(args: argparse.Namespace) -> int:
     return PASS
 
 
+def cmd_shortlist(args: argparse.Namespace) -> int:
+    result = shortlist(args.run_dir)
+    for entry in result.rules:
+        print(f"{entry.score:3d} {entry.rule}")
+    print(f"shortlist: {len(result.rules)} rules written")
+    return PASS
+
+
+def cmd_run_events(args: argparse.Namespace) -> int:
+    result = run_events(args.run_dir)
+    for hits in result.rules:
+        if hits.attack or hits.benign:
+            print(f"{hits.rule}: attack {hits.attack}, benign {hits.benign}, matches all attack: {hits.matches_all_attack}")
+    print(f"run-events: {len(result.rules)} {result.schema_key} rules run on the spec events")
+    return PASS
+
+
+def cmd_scaffold(args: argparse.Namespace) -> int:
+    written = scaffold(args.run_dir)
+    print(f"scaffold: wrote {', '.join(written)}")
+    return PASS
+
+
+def cmd_prepare_validate(args: argparse.Namespace) -> int:
+    written = prepare_validate(args.run_dir)
+    print(f"prepare-validate: wrote {', '.join(written)}")
+    return PASS
+
+
+def _print_gates(run_dir: Path, folder: str) -> None:
+    gates = json.loads((run_dir / "04-validate" / folder / "gates.json").read_text(encoding="utf-8"))
+    for gate in gates:
+        first_line = (gate["detail"].splitlines() or [""])[0]
+        print(f"{'pass' if gate['passed'] else 'FAIL'} {gate['name']}: {first_line}")
+
+
+def cmd_harness(args: argparse.Namespace) -> int:
+    status = run_harness(args.run_dir)
+    _print_gates(args.run_dir, f"attempt-{status.attempt}")
+    result = "passed" if status.passed else f"failed ({', '.join(status.failed_gates)})"
+    print(f"harness attempt {status.attempt}: {result}")
+    return PASS if status.passed else FAIL
+
+
+def cmd_apply(args: argparse.Namespace) -> int:
+    files = apply_to_project(args.run_dir)
+    for name in files:
+        print(name)
+    print(f"apply: {len(files)} files changed in project 01; review and commit them on a branch")
+    return PASS
+
+
+def cmd_report(args: argparse.Namespace) -> int:
+    print(_display_path(report(args.run_dir)))
+    return PASS
+
+
+def cmd_dry_run(args: argparse.Namespace) -> int:
+    summary = dry_run(keep=args.keep)
+    print(json.dumps(summary, indent=2, ensure_ascii=False))
+    return PASS if summary["passed"] else FAIL
+
+
 def _add_init_run(commands: argparse._SubParsersAction) -> None:
     parser = commands.add_parser("init-run", help="create a run folder for a request")
     request = parser.add_mutually_exclusive_group(required=True)
@@ -113,9 +194,11 @@ def _add_record_step(commands: argparse._SubParsersAction) -> None:
 
 def _add_check(commands: argparse._SubParsersAction) -> None:
     parser = commands.add_parser("check", help="validate a stage's artifacts")
-    parser.add_argument("stage", choices=sorted(CHECKS))
+    parser.add_argument("stage", choices=sorted([*CHECKS, CANDIDATE]))
     parser.add_argument("run_dir", type=Path, metavar="RUN_DIR")
     parser.add_argument("--partial", action="store_true", help="spec only: allow missing top-level sections")
+    parser.add_argument("--source", choices=sorted(SOURCES), help="candidate only: which candidate (default author)")
+    parser.add_argument("--stage", dest="candidate_stage", choices=STAGES, help="candidate only: one stage (default all)")
     parser.add_argument("--freeze", action="store_true", help="after a pass, freeze the stage's artifacts")
     parser.set_defaults(func=cmd_check)
 
@@ -134,14 +217,62 @@ def _add_decide(commands: argparse._SubParsersAction) -> None:
     parser.set_defaults(func=cmd_decide)
 
 
-# Extension point: each entry adds one subcommand. FEAT-003 adds shortlist, run-events,
-# scaffold, check candidate, prepare-validate, harness, apply, report and dry-run here.
+def _add_run_dir_command(commands: argparse._SubParsersAction, name: str, help_text: str,
+                         func: Callable[[argparse.Namespace], int]) -> None:
+    parser = commands.add_parser(name, help=help_text)
+    parser.add_argument("run_dir", type=Path, metavar="RUN_DIR")
+    parser.set_defaults(func=func)
+
+
+def _add_shortlist(commands: argparse._SubParsersAction) -> None:
+    _add_run_dir_command(commands, "shortlist", "rank existing project 01 rules that may overlap the spec", cmd_shortlist)
+
+
+def _add_run_events(commands: argparse._SubParsersAction) -> None:
+    _add_run_dir_command(commands, "run-events", "run existing rules of the spec's log source on its events", cmd_run_events)
+
+
+def _add_scaffold(commands: argparse._SubParsersAction) -> None:
+    _add_run_dir_command(commands, "scaffold", "write the candidate's code-owned blocks and placeholders", cmd_scaffold)
+
+
+def _add_prepare_validate(commands: argparse._SubParsersAction) -> None:
+    _add_run_dir_command(commands, "prepare-validate", "freeze the author's output and start 04-validate", cmd_prepare_validate)
+
+
+def _add_harness(commands: argparse._SubParsersAction) -> None:
+    _add_run_dir_command(commands, "harness", "run project 01's gates on the candidate in a temporary repo copy", cmd_harness)
+
+
+def _add_apply(commands: argparse._SubParsersAction) -> None:
+    _add_run_dir_command(commands, "apply", "write the passed candidate into project 01 (no git)", cmd_apply)
+
+
+def _add_report(commands: argparse._SubParsersAction) -> None:
+    _add_run_dir_command(commands, "report", "write 04-validate/report.md", cmd_report)
+
+
+def _add_dry_run(commands: argparse._SubParsersAction) -> None:
+    parser = commands.add_parser("dry-run", help="run every code gate on the synthetic examples, offline")
+    parser.add_argument("--keep", type=Path, metavar="DIR", help="copy the finished run folder to DIR (must not exist)")
+    parser.set_defaults(func=cmd_dry_run)
+
+
+# Extension point: each entry adds one subcommand.
 COMMANDS: tuple[Callable[[argparse._SubParsersAction], None], ...] = (
     _add_init_run,
     _add_record_step,
     _add_check,
     _add_attack_validate,
     _add_decide,
+    _add_shortlist,
+    _add_run_events,
+    _add_scaffold,
+    _add_prepare_validate,
+    _add_harness,
+    _add_apply,
+    _add_report,
+    _add_dry_run,
 )
 
 

@@ -1,0 +1,10 @@
+{
+  "fp_notes": [
+    "Vendor install guides that pipe an installer into a shell; exclude them by the exact URL when seen."
+  ],
+  "references": [
+    "https://attack.mitre.org/techniques/T1059/004/"
+  ],
+  "rule_stem": "proc_creation_lnx_curl_pipe_shell",
+  "rulebook": []
+}

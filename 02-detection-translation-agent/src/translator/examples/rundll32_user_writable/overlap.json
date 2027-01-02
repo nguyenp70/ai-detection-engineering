@@ -1,0 +1,17 @@
+{
+  "compared_rules": [
+    "proc_creation_comsvcs_minidump",
+    "proc_creation_office_spawn_script_host",
+    "proc_creation_whoami_privilege_discovery",
+    "proc_creation_certutil_download_decode",
+    "proc_creation_mshta_remote_or_inline_script"
+  ],
+  "extend_rule": null,
+  "reasons": [
+    "proc_creation_comsvcs_minidump shares T1218.011 but only matches rundll32 calling the MiniDump export of comsvcs.dll; it matches none of the spec's attack events (event_hits.json).",
+    "proc_creation_office_spawn_script_host matches Office starting a shell or script host; rundll32 appears there only as a child of Office, and it matches no spec event.",
+    "proc_creation_whoami_privilege_discovery, proc_creation_certutil_download_decode and proc_creation_mshta_remote_or_inline_script share only the process_creation fields and detect other programs."
+  ],
+  "verdict": "new",
+  "why_not_needed": []
+}

@@ -8,9 +8,10 @@ from pathlib import Path
 from typing import Any
 
 import pytest
+import yaml
 
 from dac.coverage import DATA_DIR, load_pin
-from translator.paths import EXAMPLES_DIR
+from translator.paths import DAC_DIR, EXAMPLES_DIR
 from translator.runs import SPEC_FILE, init_run
 
 EXAMPLE_SPEC = EXAMPLES_DIR / "rundll32_user_writable" / "spec.json"
@@ -18,6 +19,18 @@ FIXED_NOW = datetime(2026, 12, 31, 12, 0, 0, tzinfo=UTC)
 ATTACK_BUNDLE = DATA_DIR / load_pin().file
 needs_bundle = pytest.mark.skipif(
     not ATTACK_BUNDLE.exists(), reason=f"ATT&CK bundle not downloaded: {ATTACK_BUNDLE.name}"
+)
+
+
+def _missing_recordings() -> list[str]:
+    replay = yaml.safe_load((DAC_DIR / "tests" / "replay.yml").read_text(encoding="utf-8"))
+    return [entry["file"] for entry in replay["datasets"].values() if not (DATA_DIR / entry["file"]).exists()]
+
+
+# The harness runs project 01's full suite, which must not skip, so it needs all of 01's data.
+MISSING_DATA = _missing_recordings() + ([] if ATTACK_BUNDLE.exists() else [ATTACK_BUNDLE.name])
+needs_data = pytest.mark.skipif(
+    bool(MISSING_DATA), reason=f"project 01 data not downloaded: {', '.join(MISSING_DATA[:3])}"
 )
 
 

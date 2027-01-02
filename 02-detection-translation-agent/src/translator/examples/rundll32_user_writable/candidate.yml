@@ -1,0 +1,43 @@
+title: Rundll32 Loading a DLL From a User-Writable Folder
+id: f455c584-08fb-4457-9141-e9f7f848652b
+status: experimental
+description: >
+  Detects rundll32.exe loading a DLL from a folder any user can write to: a user profile's
+  AppData or Downloads folder, or C:\Users\Public. Rundll32 is a signed Windows binary that runs
+  an exported function of a DLL, so attackers use it to run a payload under a trusted process
+  name (System Binary Proxy Execution: Rundll32). Legitimate DLLs it loads almost always live
+  under C:\Windows or C:\Program Files. Rundll32 is matched by image path or by the original
+  file name from the PE header, so a renamed copy still alerts. The DLL path on the command line
+  must be inside one of the folders; a user folder elsewhere on the command line (for example
+  the file that shell32's Open With dialog is asked about) does not match. Synthetic example
+  written by the project 02 dry run.
+references:
+  - https://attack.mitre.org/techniques/T1218/011/
+author: Phillip Nguyen (AI-assisted, project 02 pipeline)
+date: 2026-12-31
+tags:
+  - attack.stealth
+  - attack.t1218.011
+logsource:
+  category: process_creation
+  product: windows
+detection:
+  selection_img:
+    - Image|endswith: '\rundll32.exe'
+    - OriginalFileName: 'RUNDLL32.EXE'
+  selection_dll_path:
+    # The DLL path itself must be in the folder. A user folder elsewhere on the command line,
+    # such as the file argument of shell32.dll,OpenAs_RunDLL, is not enough.
+    CommandLine|re|i: '\\(appdata|users\\public|downloads)\\[^,"]*\.dll'
+  condition: all of selection_*
+falsepositives:
+  - Per-user installers and updaters that run a setup DLL from AppData.
+level: high
+operational:
+  schedule:
+    interval_minutes: 15
+    lookback_minutes: 20
+  expected_volume:
+    alerts_per_day_min: 0
+    alerts_per_day_max: 3
+    basis: Rundll32 loading DLLs from user folders is rare on managed workstations; a few per-user installers do it.

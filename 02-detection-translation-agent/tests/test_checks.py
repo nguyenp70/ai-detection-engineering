@@ -10,7 +10,16 @@ import pytest
 
 from conftest import EXAMPLE_SPEC, needs_bundle, read_json, write_json
 from translator.checks import check_decision, check_overlap, check_request, check_spec
-from translator.runs import ATTACK_CHECK_FILE, DECISION_FILE, OVERLAP_FILE, REQUEST_FILE, SPEC_FILE, freeze
+from translator.runs import (
+    ATTACK_CHECK_FILE,
+    DECISION_FILE,
+    EVENT_HITS_FILE,
+    OVERLAP_FILE,
+    REQUEST_FILE,
+    SHORTLIST_FILE,
+    SPEC_FILE,
+    freeze,
+)
 
 Mutation = Callable[[dict[str, Any]], None]
 
@@ -133,7 +142,14 @@ def _overlap(**changes: Any) -> dict[str, Any]:
     return {**overlap, **changes}
 
 
+def _write_code_outputs(run_dir: Path) -> None:
+    """Empty shortlist.json and event_hits.json, as `shortlist` and `run-events` write them."""
+    write_json(run_dir / SHORTLIST_FILE, {"schema_version": 1, "rules": []})
+    write_json(run_dir / EVENT_HITS_FILE, {"schema_version": 1, "schema_key": "process_creation", "rules": []})
+
+
 def test_overlap_passes_and_partial_needs_extend_rule(run_dir: Path) -> None:
+    _write_code_outputs(run_dir)
     write_json(run_dir / OVERLAP_FILE, _overlap())
     assert check_overlap(run_dir) == []
     write_json(run_dir / OVERLAP_FILE, _overlap(verdict="partial", why_not_needed=["Rule X covers Temp."]))
@@ -170,6 +186,7 @@ def test_duplicate_decision_needs_the_user_answer(run_dir: Path) -> None:
 
 
 def test_checks_fail_when_a_frozen_artifact_changes(run_dir: Path) -> None:
+    _write_code_outputs(run_dir)
     write_json(run_dir / OVERLAP_FILE, _overlap())
     freeze(run_dir, [REQUEST_FILE])
     (run_dir / REQUEST_FILE).write_text("a different request", encoding="utf-8")

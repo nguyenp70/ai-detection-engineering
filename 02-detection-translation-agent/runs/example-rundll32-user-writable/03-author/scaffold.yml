@@ -1,0 +1,27 @@
+title: 'TODO: rule title (agent 3)'
+id: f455c584-08fb-4457-9141-e9f7f848652b
+status: experimental
+description: 'TODO: what the rule detects, why, and each filter (agent 3)'
+references:
+- https://attack.mitre.org/techniques/T1218/011/
+author: Phillip Nguyen (AI-assisted, project 02 pipeline)
+date: 2026-12-31
+tags:
+- attack.stealth
+- attack.t1218.011
+logsource:
+  category: process_creation
+  product: windows
+detection: 'TODO: selection_* and filter_* blocks and a condition (agent 3)'
+falsepositives:
+- 'TODO: legitimate activity that can still match (agent 3)'
+level: high
+operational:
+  schedule:
+    interval_minutes: 15
+    lookback_minutes: 20
+  expected_volume:
+    alerts_per_day_min: 0
+    alerts_per_day_max: 3
+    basis: Rundll32 loading DLLs from user folders is rare on managed workstations; a few per-user installers
+      do it.

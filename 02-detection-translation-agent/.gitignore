@@ -7,3 +7,10 @@ __pycache__/
 data/*
 !data/.gitkeep
 test-results/
+# Pipeline run folders are local. The one synthetic example made by
+# `python -m translator dry-run --keep runs/example-rundll32-user-writable` is committed,
+# without its harness logs and JUnit file (they hold temporary paths and the host name).
+runs/*
+!runs/example-rundll32-user-writable/
+runs/example-rundll32-user-writable/04-validate/attempt-*/*.log
+runs/example-rundll32-user-writable/04-validate/attempt-*/pytest.xml
