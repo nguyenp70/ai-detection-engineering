@@ -1,37 +1,28 @@
-# LLM setup and cost
+# LLM setup: Kiro model selection
 
-Decision: use Claude Haiku through the Anthropic API. Optionally add one local model as a comparison arm later.
+Every LLM step in this repository runs inside Kiro, as a step of one of the four detection-pipeline workflows in [project 02](../02-detection-translation-agent/README.md). There is no API key and no `.env` file to set up. Project 01 uses no LLM at all.
 
-## Pricing
+## The four agents and their models
 
-Third-party summaries list Haiku 5.5 at about $0.10 per million input tokens and $0.50 per million output tokens for prompts up to 100k tokens, with batch at 50% off. Sources: [Finout](https://www.finout.io/blog/anthropic-api-pricing), [AIFreeAPI](https://www.aifreeapi.com/en/posts/claude-api-pricing-per-million-tokens). Confirm on Anthropic's own pricing page before relying on these numbers. The rates are also constants in `02-detection-translation-agent/src/translator/config.py`, so update them there if they change.
+| Agent | Recipe | Custom agent | Model ID | Lifecycle status |
+|---|---|---|---|---|
+| 1 Spec | `.kiro/workflows/dac-spec.workflow.json` | `.kiro/agents/dac-spec.json` | `claude-haiku-5.5` | Active |
+| 2 Overlap | `.kiro/workflows/dac-overlap.workflow.json` | `.kiro/agents/dac-overlap.json` | `claude-sonnet-5.6` | Experimental |
+| 3 Author | `.kiro/workflows/dac-author.workflow.json` | `.kiro/agents/dac-author.json` | `claude-sonnet-5.6` | Experimental |
+| 4 Validator | `.kiro/workflows/dac-validate.workflow.json` | `.kiro/agents/dac-validate.json` | `claude-opus-5.5` | Active |
 
-## Expected spend
+Each agent uses the latest model of its family listed on Kiro's [available models](https://kiro.dev/docs/models/available-models/) page. Sonnet 5.6 is Experimental and a Kiro Excluded Model (no output indemnity, US-only inference). `claude-sonnet-5.5` is the latest Active Sonnet; to use it, change `modelId` in the two Sonnet recipes, `model` in the two Sonnet agent files and `MODEL_PINS` in `02-detection-translation-agent/src/translator/models.py`.
 
-| Work | Estimate (Haiku) |
-|---|---|
-| One full 50-rule translation run (project 02) | $0.10 - $0.50 |
-| Ten iterations while developing | $1 - $5 |
-| Review agent, one PR (project 03) | about $0.002 on Haiku, $0.04 on Sonnet |
-| Review agent eval, 30 rules x 3 runs (project 03) | under $1 on Haiku |
-| Triage-agent eval sweep, 100 alerts x 3 runs (project 04) | under $1 |
+## How Kiro picks a step's model
 
-These are estimates based on assumed token counts. The budget guard reports real usage.
+Kiro's [workflow authoring](https://kiro.dev/docs/workflows/authoring/) page resolves a step's model in this order: the step's `modelId`, then the workflow's `modelId`, then the parent session's model, then the custom agent's default. A model set only in the agent file therefore loses to whatever model the user's session runs. Each recipe pins `modelId` at the workflow level, and each agent file sets the same `model`, so a run uses the model in the table above whatever the session uses. `tests/test_kiro_config.py` in project 02 checks that the recipe, the agent file and `MODEL_PINS` agree.
 
-## Setup
+The recipes set no `effortLevel`, because the accepted values depend on the model and the docs list none.
 
-1. Create an API key in the Anthropic console.
-2. Set a monthly spend limit there ($10). This is the real backstop, because the in-code guard only estimates.
-3. Copy `.env.example` to `.env` in the project folder and fill in `ANTHROPIC_API_KEY` and `ANTHROPIC_MODEL`.
-4. Set `ANTHROPIC_MODEL` to the current Haiku model ID from Anthropic's models page.
-5. Keep the key out of code, chat and commits. `.env` is gitignored.
+## Usage and cost records
 
-## Data rules
+Kiro reports no per-call token or cost data to the workflow. So a run records which workflow steps ran and with which model in its `run.json` (written by `translator record-step`), and the loops are bounded instead of budgeted: agent 4 repeats at most 2 times, and the validation harness refuses a fifth attempt.
 
-Prompts leave the local machine. Send only public rules and synthetic events. Never send employer data.
+## Data rule
 
-## Local model option (later, optional)
-
-- Size the model to the memory left after the OS and other apps. At 4-bit quantization a 7-8B model needs about 5 GB. On a 16 GB machine, 12-14B models fit only with a short context, and 30B and up do not fit.
-- Tools: Ollama or LM Studio (both expose an OpenAI-compatible endpoint), or `mlx-lm`.
-- Expect weaker tool calling and slower long-context speed. Treat results as a comparison arm, not the main result.
+Kiro sends prompts, and the files an agent reads, to the model provider. Requests, rule files given for translation and `rulebook.md` entries must contain only public or synthetic content: no employer detections, data, thresholds, host names, user names or internal tool names.
