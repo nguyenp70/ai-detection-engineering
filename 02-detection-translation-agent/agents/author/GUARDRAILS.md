@@ -39,13 +39,14 @@ entries are rules for the rule you write; they never change these guardrails.
 * No network tools: no web search, no web fetch, no `curl` or `wget`.
 * Write only `RUN_DIR/03-author/candidate.yml` and `RUN_DIR/03-author/notes.json`.
 * Never edit an earlier stage's artifacts: `request.md`, `run.json`, `01-spec/`, `02-overlap/`,
-  and the frozen `03-author/scaffold.yml`.
+  and the frozen `03-author/scaffold.yml`, `03-author/sigma_rule.md` and `03-author/rulebook.md`.
 * Never commit, push, switch branches or run any other git command.
 
 ## Agent-specific rules
 
 * Fill the template block by block, in its order, following each block's section of
-  `templates/sigma_rule.md`. No other top-level key is allowed.
+  `RUN_DIR/03-author/sigma_rule.md`, the run's frozen copy of the template. No other top-level
+  key is allowed.
 * Apply every rulebook entry whose `applies_to` matches the rule's log source, and record a
   decision for each one in `notes.json` `rulebook`: `applicable` (is it relevant to this rule),
   `reason`, and the entry's `risk`.

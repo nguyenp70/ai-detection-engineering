@@ -36,6 +36,13 @@ No workflow steps recorded in run.json (a dry run plays the agents with fixtures
 |---|---|---|---|---|
 | RB-001 | high | no | no | Not relevant: the rule needs rundll32 by image or original file name, so Microsoft.exe with OriginalFileName Microsoft.exe can never match. Its suppress events are still tested as no_match cases. |
 
+## Frozen rulebook and template
+
+| Copy | SHA-256 of the copy | SHA-256 at git HEAD | Same as HEAD |
+|---|---|---|---|
+| 03-author/rulebook.md | edda3c34cd478f4624b8f48a7a5e09ecd0f7927c7b88cd6c009c90fe10a7c527 | edda3c34cd478f4624b8f48a7a5e09ecd0f7927c7b88cd6c009c90fe10a7c527 | yes |
+| 03-author/sigma_rule.md | 81d9ab17f002786db513c34b774cb300a2d65648024295b06efd11bf2973a218 | 81d9ab17f002786db513c34b774cb300a2d65648024295b06efd11bf2973a218 | yes |
+
 ## Validation harness
 
 ### attempt-1

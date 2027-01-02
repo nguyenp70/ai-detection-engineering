@@ -2,8 +2,8 @@
 
 ## candidate.yml
 
-A Sigma rule in the master template's format (`templates/sigma_rule.md`, read its block
-sections). Top-level keys, in this order and no others: `title`, `id`, `status`,
+A Sigma rule in the master template's format (the run's frozen copy `RUN_DIR/03-author/sigma_rule.md`,
+read its block sections). Top-level keys, in this order and no others: `title`, `id`, `status`,
 `description`, `references`, `author`, `date`, `tags`, `logsource`, `detection`,
 `falsepositives`, `level`, `operational`.
 
@@ -41,7 +41,7 @@ Each `rulebook` decision (`RulebookDecision`):
 | `id` | string | The entry id, for example `RB-001`. |
 | `applicable` | boolean | `true` when the entry is relevant to this rule and gets a `filter_rulebook_*` block. |
 | `reason` | string | Why it is or is not relevant, and how it is applied. |
-| `risk` | `"low"`, `"medium"` or `"high"` | Must equal the entry's `risk` in rulebook.md. |
+| `risk` | `"low"`, `"medium"` or `"high"` | Must equal the entry's `risk` in `RUN_DIR/03-author/rulebook.md`. |
 | `narrowed` | boolean | `true` when you applied the entry more narrowly than written. Required for a relevant `high` entry. |
 | `how` | string or `null` | How it was narrowed. Required when `narrowed` is true. |
 

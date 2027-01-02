@@ -38,7 +38,7 @@ run.json            run id, workflow steps and their models, frozen artifact has
                     attempt-N/, status.json, applied.json, report.md
 ```
 
-Each workflow starts with a gate step that runs `translator check` on the previous stage, and ends by checking and freezing its own artifacts: their SHA-256 hashes go into `run.json`, and a later change to a frozen file fails every later check. The artifacts are pydantic models that reject unknown fields. `runs/` is gitignored except the synthetic example `runs/example-rundll32-user-writable/`.
+Each workflow starts with a gate step that runs `translator check` on the previous stage, and ends by checking and freezing its own artifacts: their SHA-256 hashes go into `run.json` and into the run's freeze ledger, `runs-ledger/<run id>.json`, and a later change to a frozen file fails every later check. The artifacts are pydantic models that reject unknown fields. `runs/` is gitignored except the synthetic example `runs/example-rundll32-user-writable/`.
 
 ## Code tools
 
@@ -68,6 +68,7 @@ The harness gates are `template`, `compile`, `unit`, `rulebook`, `replay`, `fp_b
 - **Replay proposals need a hand count.** When a rule hits attack events, its proposed `tests/replay.yml` entry is marked "hand-count before merging" in the report, because project 01 never copies expected counts from rule output. Otherwise the rule is proposed as `unit_tested_only` with a reason.
 - **Rulebook entries are tests.** Each entry's `suppress_events` become `no_match` cases; a high-risk entry must be narrowed and flagged, and its `still_alert_events` become `match` cases.
 - **Each run keeps its own rulebook.** `scaffold` copies `rulebook.md` and the master template into the run folder and freezes them. Later checks and the harness read those copies, so an edit to the live files during a run, by an agent or by hand, applies from the next run on. The agents may write only under `runs/`.
+- **Frozen hashes are checked against a ledger outside `runs/`.** Every agent may write `run.json`, so a hash kept only there could be rewritten together with the file it protects. `freeze` also writes each hash to `runs-ledger/<run id>.json` (gitignored), which the agents' write rules deny, and never replaces a recorded hash. Every check compares the frozen files with the ledger, and `apply` refuses a run without a ledger or with any difference. The ledger covers every frozen file, the spec included; comparing with git HEAD would cover only the rulebook and template and would reject a run whose rulebook was changed on purpose after `scaffold`. So HEAD is reported instead: `report.md` states the SHA-256 of the run's rulebook and template copies and whether each equals the file at git HEAD.
 
 ## How to run it
 

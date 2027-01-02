@@ -14,3 +14,5 @@ runs/*
 !runs/example-rundll32-user-writable/
 runs/example-rundll32-user-writable/04-validate/attempt-*/*.log
 runs/example-rundll32-user-writable/04-validate/attempt-*/pytest.xml
+# Freeze ledgers: the frozen hashes of each local run, kept outside runs/ so agents cannot rewrite them.
+runs-ledger/

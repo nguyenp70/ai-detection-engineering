@@ -1,12 +1,15 @@
 """The run report, 04-validate/report.md: what each agent produced and what a human must still check."""
 from __future__ import annotations
 
+import hashlib
 import json
 import re
+import subprocess
 from pathlib import Path
 from typing import Any
 
 from translator.harness import GATES_NAME, PROPOSED_NAME
+from translator.paths import REPO_DIR, RULEBOOK_FILE
 from translator.runs import (
     APPLIED_FILE,
     ATTACK_CHECK_FILE,
@@ -15,10 +18,14 @@ from translator.runs import (
     OVERLAP_FILE,
     REPORT_FILE,
     REQUEST_FILE,
+    RULEBOOK_SNAPSHOT_FILE,
     SPEC_FILE,
     STATUS_FILE,
+    TEMPLATE_SNAPSHOT_FILE,
+    file_sha256,
     load_run,
 )
+from translator.template import TEMPLATE_FILE
 
 ATTEMPT_NAME = re.compile(r"^attempt-(\d+|final)$")
 
@@ -111,6 +118,26 @@ def _rulebook_section(run_dir: Path) -> list[str]:
     return lines + [""]
 
 
+def head_sha256(path: Path) -> str | None:
+    """SHA-256 of ``path`` as committed at git HEAD, or None when git cannot show it."""
+    name = Path(path).resolve().relative_to(REPO_DIR).as_posix()
+    result = subprocess.run(["git", "-C", str(REPO_DIR), "show", f"HEAD:{name}"], capture_output=True, check=False)
+    return hashlib.sha256(result.stdout).hexdigest() if result.returncode == 0 else None
+
+
+def _snapshot_section(run_dir: Path) -> list[str]:
+    # A reviewer sees here whether the run followed the committed rulebook and template; a
+    # differing copy means the live file changed during the run, or the copy was edited.
+    lines = ["## Frozen rulebook and template", "", "| Copy | SHA-256 of the copy | SHA-256 at git HEAD | Same as HEAD |", "|---|---|---|---|"]
+    for name, live in ((RULEBOOK_SNAPSHOT_FILE, RULEBOOK_FILE), (TEMPLATE_SNAPSHOT_FILE, TEMPLATE_FILE)):
+        path = Path(run_dir) / name
+        copy = file_sha256(path) if path.is_file() else None
+        head = head_sha256(live)
+        same = "n/a" if copy is None or head is None else ("yes" if copy == head else "**no**")
+        lines.append(f"| {name} | {copy or 'missing'} | {head or 'not available'} | {same} |")
+    return lines + [""]
+
+
 def _harness_section(run_dir: Path) -> list[str]:
     lines = ["## Validation harness", ""]
     attempts = _attempts(run_dir)
@@ -171,7 +198,7 @@ def report(run_dir: Path) -> Path:
     meta = load_run(run_dir)
     lines = [f"# Run report: {meta.run_id}", "", f"Created {meta.created}.", ""]
     for section in (_request_section, _steps_section, _spec_section, _overlap_section, _rulebook_section,
-                    _harness_section, _apply_section, _human_checks):
+                    _snapshot_section, _harness_section, _apply_section, _human_checks):
         lines += section(run_dir)
     path = run_dir / REPORT_FILE
     path.write_text("\n".join(lines).rstrip() + "\n", encoding="utf-8")

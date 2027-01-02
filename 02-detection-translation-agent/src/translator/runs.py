@@ -6,6 +6,9 @@ Layout of ``runs/<YYYYMMDD-HHMMSS>-<slug>/``::
     source_rule.txt     the rule to translate, when one was given
     run.json            RunMeta: inputs, recorded steps, frozen artifact hashes
     01-spec/ 02-overlap/ 03-author/ 04-validate/   one folder per agent
+
+The frozen hashes are also kept in ``runs-ledger/<YYYYMMDD-HHMMSS>-<slug>.json``, outside the
+folder the agents may write (see ``ledger_file``).
 """
 from __future__ import annotations
 
@@ -16,7 +19,9 @@ import re
 from collections.abc import Iterable, Iterator
 from datetime import UTC, datetime
 from pathlib import Path
-from typing import Any
+from typing import Annotated, Any
+
+from pydantic import StringConstraints, TypeAdapter
 
 from translator.paths import KIRO_WORKFLOWS_DIR, RUNS_DIR
 from translator.schemas import SCHEMA_VERSION, SOURCE_LANGUAGES, RunMeta, StepRecord
@@ -47,6 +52,8 @@ STATUS_FILE = "04-validate/status.json"
 APPLIED_FILE = "04-validate/applied.json"
 REPORT_FILE = "04-validate/report.md"
 WORKFLOW_SUFFIX = ".workflow.json"
+LEDGER_SUFFIX = "-ledger"
+LEDGER = TypeAdapter(dict[str, Annotated[str, StringConstraints(pattern=r"^[0-9a-f]{64}$")]])
 INITIAL_STATUS = "initialized"
 SLUG = re.compile(r"^[a-z0-9]+(-[a-z0-9]+)*$")
 SLUG_MAX_LENGTH = 40
@@ -186,28 +193,68 @@ def _relative(run_dir: Path, path: Path | str) -> str:
     return full.resolve().relative_to(Path(run_dir).resolve()).as_posix()
 
 
+def ledger_file(run_dir: Path) -> Path:
+    """The run's freeze ledger, ``<runs folder>-ledger/<run folder>.json``.
+
+    run.json sits inside the run folder, which every agent may write, so an agent could edit a
+    frozen file and rewrite its hash there. The ledger holds the same hashes one level up,
+    outside ``runs/``, where the agents' fs_write rules deny every write.
+    """
+    run_dir = Path(run_dir).resolve()
+    return run_dir.parent.with_name(run_dir.parent.name + LEDGER_SUFFIX) / f"{run_dir.name}.json"
+
+
+def _read_ledger(run_dir: Path) -> dict[str, str] | None:
+    """The ledger's hashes, or None when the run has no ledger (a copied run folder)."""
+    path = ledger_file(run_dir)
+    if not path.is_file():
+        return None
+    return dict(LEDGER.validate_json(path.read_text(encoding="utf-8")))
+
+
 def freeze(run_dir: Path, paths: Iterable[Path | str]) -> dict[str, str]:
-    """Record the SHA-256 of each artifact (relative to ``run_dir``) in ``run.json``.
+    """Record the SHA-256 of each artifact (relative to ``run_dir``) in run.json and the ledger.
 
     Later checks fail when a frozen artifact changes, so an agent cannot edit an earlier
-    agent's output. Returns the hashes recorded by this call.
+    agent's output. Raises ValueError when an artifact is already frozen with another hash:
+    freezing never replaces a recorded hash. Returns the hashes recorded by this call.
     """
     meta = load_run(run_dir)
+    ledger = _read_ledger(run_dir) or {}
     recorded = {}
     for path in paths:
         name = _relative(run_dir, path)
         recorded[name] = file_sha256(Path(run_dir) / name)
+        previous = ledger.get(name, meta.frozen.get(name))
+        if previous is not None and previous != recorded[name]:
+            raise ValueError(f"{name}: already frozen with another hash; a frozen artifact cannot be re-frozen")
     meta.frozen.update(recorded)
+    ledger.update(recorded)
+    path = ledger_file(run_dir)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    write_json(path, ledger)
     save_run(run_dir, meta)
     return recorded
 
 
-def verify_frozen(run_dir: Path) -> list[str]:
-    """Return the frozen artifacts that are missing or whose hash changed, sorted."""
+def verify_frozen(run_dir: Path, require_ledger: bool = False) -> list[str]:
+    """Return the frozen artifacts that are missing or whose hash changed, sorted.
+
+    When the run has a ledger, it is the reference: an artifact is also reported when its
+    run.json hash differs from the ledger or is missing from one of the two. A run without a
+    ledger (a copy of a run folder, such as the committed example) is checked against run.json
+    only, unless ``require_ledger``, which reports every artifact of such a run.
+    """
     meta = load_run(run_dir)
+    ledger = _read_ledger(run_dir)
+    if ledger is None:
+        if require_ledger:
+            return sorted(meta.frozen)
+        ledger = meta.frozen
     changed = []
-    for name, digest in sorted(meta.frozen.items()):
+    for name in sorted(set(ledger) | set(meta.frozen)):
+        digest = ledger.get(name)
         path = Path(run_dir) / name
-        if not path.is_file() or file_sha256(path) != digest:
+        if digest is None or meta.frozen.get(name) != digest or not path.is_file() or file_sha256(path) != digest:
             changed.append(name)
     return changed

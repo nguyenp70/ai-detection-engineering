@@ -18,7 +18,15 @@ from translator.apply import apply_to_project
 from translator.dryrun import LINUX_EXAMPLE, author_example, prepare_example_validation, start_example_run
 from translator.harness import GATE_NAMES, MAX_ATTEMPTS, compose_cases, prepare_validate, run_harness
 from translator.paths import DAC_DIR, REPO_DIR
-from translator.runs import ADDED_EVENTS_FILE, RULEBOOK_SNAPSHOT_FILE, SPEC_FILE, STATUS_FILE, VALIDATE_CANDIDATE_FILE
+from translator.runs import (
+    ADDED_EVENTS_FILE,
+    RULEBOOK_SNAPSHOT_FILE,
+    RUN_FILE,
+    SPEC_FILE,
+    STATUS_FILE,
+    VALIDATE_CANDIDATE_FILE,
+    file_sha256,
+)
 
 
 @pytest.fixture
@@ -96,6 +104,34 @@ def test_editing_the_runs_rulebook_copy_fails_without_using_an_attempt(linux_run
     with pytest.raises(ValueError, match=f"frozen artifacts changed after an earlier stage: {RULEBOOK_SNAPSHOT_FILE}"):
         run_harness(linux_run)
     assert read_json(linux_run / STATUS_FILE)["attempt"] == 0
+
+
+def _tamper_with_rewritten_hash(run_dir: Path, name: str) -> None:
+    """Edit a frozen file and put its new hash into the agent-writable run.json."""
+    path = run_dir / name
+    path.write_text(path.read_text(encoding="utf-8") + "\nEdited after it was frozen.\n", encoding="utf-8")
+    meta = read_json(run_dir / RUN_FILE)
+    meta["frozen"][name] = file_sha256(path)
+    write_json(run_dir / RUN_FILE, meta)
+
+
+@needs_bundle
+def test_a_rewritten_run_json_hash_does_not_hide_an_edited_rulebook_copy(linux_run: Path) -> None:
+    _tamper_with_rewritten_hash(linux_run, RULEBOOK_SNAPSHOT_FILE)
+    with pytest.raises(ValueError, match=f"frozen artifacts changed after an earlier stage: {RULEBOOK_SNAPSHOT_FILE}"):
+        run_harness(linux_run)
+    assert read_json(linux_run / STATUS_FILE)["attempt"] == 0
+
+
+@needs_bundle
+@pytest.mark.parametrize("name", [RULEBOOK_SNAPSHOT_FILE, SPEC_FILE])
+def test_apply_refuses_a_frozen_file_whose_run_json_hash_was_rewritten(linux_run: Path, name: str) -> None:
+    write_json(linux_run / STATUS_FILE, {"passed": True, "attempt": 1, "failed_gates": []})
+    _tamper_with_rewritten_hash(linux_run, name)
+    before = _project01_hashes()
+    with pytest.raises(ValueError, match=f"do not match the freeze ledger .*: {name}"):
+        apply_to_project(linux_run)
+    assert _project01_hashes() == before
 
 
 @needs_bundle

@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import json
+import shutil
 from pathlib import Path
 
 import pytest
@@ -12,8 +13,10 @@ from translator.runs import (
     RUN_FILE,
     SOURCE_RULE_FILE,
     STAGE_DIRS,
+    file_sha256,
     freeze,
     init_run,
+    ledger_file,
     load_run,
     record_step,
     slugify,
@@ -142,6 +145,57 @@ def test_freeze_and_verify_frozen(run_dir: Path) -> None:
     assert verify_frozen(run_dir) == ["01-spec/spec.json"]
     (run_dir / REQUEST_FILE).unlink()
     assert verify_frozen(run_dir) == ["01-spec/spec.json", REQUEST_FILE]
+
+
+def _rewrite_run_json_hash(run_dir: Path, name: str) -> None:
+    """What a tampering agent could do: put the edited file's new hash into run.json."""
+    meta = read_json(run_dir / RUN_FILE)
+    meta["frozen"][name] = file_sha256(run_dir / name)
+    (run_dir / RUN_FILE).write_text(json.dumps(meta), encoding="utf-8")
+
+
+def test_freeze_writes_the_ledger_outside_the_runs_folder(run_dir: Path) -> None:
+    recorded = freeze(run_dir, [REQUEST_FILE])
+    ledger = ledger_file(run_dir)
+    assert ledger == run_dir.parent.with_name(run_dir.parent.name + "-ledger") / f"{run_dir.name}.json"
+    assert not ledger.resolve().is_relative_to(run_dir.parent.resolve())
+    assert read_json(ledger) == recorded
+
+
+def test_a_tampered_file_with_a_rewritten_run_json_hash_is_caught(run_dir: Path) -> None:
+    spec = run_dir / "01-spec" / "spec.json"
+    spec.write_text("{}\n", encoding="utf-8")
+    freeze(run_dir, [spec])
+    spec.write_text('{"attack": []}\n', encoding="utf-8")
+    _rewrite_run_json_hash(run_dir, "01-spec/spec.json")
+    assert verify_frozen(run_dir) == ["01-spec/spec.json"]
+    assert verify_frozen(run_dir, require_ledger=True) == ["01-spec/spec.json"]
+
+
+def test_dropping_a_hash_from_run_json_is_caught(run_dir: Path) -> None:
+    freeze(run_dir, [REQUEST_FILE])
+    meta = read_json(run_dir / RUN_FILE)
+    meta["frozen"] = {}
+    (run_dir / RUN_FILE).write_text(json.dumps(meta), encoding="utf-8")
+    assert verify_frozen(run_dir) == [REQUEST_FILE]
+
+
+def test_freeze_never_replaces_a_recorded_hash(run_dir: Path) -> None:
+    freeze(run_dir, [REQUEST_FILE])
+    freeze(run_dir, [REQUEST_FILE])  # the same content freezes again
+    (run_dir / REQUEST_FILE).write_text("Edited request", encoding="utf-8")
+    _rewrite_run_json_hash(run_dir, REQUEST_FILE)
+    with pytest.raises(ValueError, match="already frozen with another hash"):
+        freeze(run_dir, [REQUEST_FILE])
+
+
+def test_a_copied_run_without_a_ledger_needs_one_only_when_required(run_dir: Path, tmp_path: Path) -> None:
+    freeze(run_dir, [REQUEST_FILE])
+    copy = tmp_path / "copies" / run_dir.name
+    shutil.copytree(run_dir, copy)
+    assert not ledger_file(copy).exists()
+    assert verify_frozen(copy) == []
+    assert verify_frozen(copy, require_ledger=True) == [REQUEST_FILE]
 
 
 def test_freeze_refuses_a_path_outside_the_run(run_dir: Path, tmp_path: Path) -> None:

@@ -28,7 +28,16 @@ from dac.coverage import read_rule_tags
 from dac.events import is_linux
 from translator.harness import CommandResult, compose_cases, load_status, project_env, run_command, run_harness
 from translator.paths import DAC_DIR, REPO_DIR
-from translator.runs import APPLIED_FILE, FP_REASONS_FILE, NOTES_FILE, VALIDATE_CANDIDATE_FILE, load_run, write_json
+from translator.runs import (
+    APPLIED_FILE,
+    FP_REASONS_FILE,
+    NOTES_FILE,
+    VALIDATE_CANDIDATE_FILE,
+    ledger_file,
+    load_run,
+    verify_frozen,
+    write_json,
+)
 from translator.schemas import AuthorNotes, Scenario, Text
 
 logger = logging.getLogger(__name__)
@@ -251,13 +260,18 @@ def _snapshot(project_dir: Path) -> dict[str, str]:
 def apply_to_project(run_dir: Path, project_dir: Path = DAC_DIR) -> list[str]:
     """Write the passed candidate into the real project 01 folder; return the changed files.
 
-    Needs status.json ``passed``, then runs the harness once more (not counted as an attempt)
-    and refuses when that fails or the rule already exists. Generated files are rebuilt with
+    Needs status.json ``passed`` and every frozen artifact equal to the run's freeze ledger,
+    then runs the harness once more (not counted as an attempt) and refuses when that fails or
+    the rule already exists. Generated files are rebuilt with
     project 01's own venv. Writes 04-validate/applied.json. Never runs git.
     """
     run_dir = Path(run_dir).resolve()
     if not load_status(run_dir).passed:
         raise ValueError("status.json is not passed; run the harness until it passes")
+    # run.json is agent-writable; only the ledger outside runs/ proves the frozen files are unchanged.
+    unverified = verify_frozen(run_dir, require_ledger=True)
+    if unverified:
+        raise ValueError(f"frozen artifacts do not match the freeze ledger ({ledger_file(run_dir).name}): {', '.join(unverified)}")
     python = project_dir / ".venv" / "bin" / "python"
     if not python.is_file():
         raise FileNotFoundError(f"project 01's venv is missing ({python.relative_to(project_dir.parent)}); create it first")

@@ -4,12 +4,13 @@ Model: `claude-sonnet-5.6`. Workflow: `.kiro/workflows/dac-author.workflow.json`
 
 ## Job
 
-Write the candidate Sigma rule for the spec. Code scaffolds the rule from the master template
-(`02-detection-translation-agent/templates/sigma_rule.md`): it fills the blocks code owns (id,
-status, author, date, tags, logsource, level, operational) and leaves a `TODO` placeholder in
-each block you own (title, description, detection, falsepositives). You fill the template block
-by block, apply every rulebook entry (`02-detection-translation-agent/rulebook.md`), and write
-your notes. The rule must match every attack event of the spec and no benign event.
+Write the candidate Sigma rule for the spec. Code scaffolds the rule from the master template:
+it fills the blocks code owns (id, status, author, date, tags, logsource, level, operational)
+and leaves a `TODO` placeholder in each block you own (title, description, detection,
+falsepositives). You fill the template block by block, apply every rulebook entry, and write
+your notes. Read the template and the rulebook only from the run's frozen copies,
+`RUN_DIR/03-author/sigma_rule.md` and `RUN_DIR/03-author/rulebook.md`: every check grades the
+rule against those copies, and the live files may have changed since `scaffold` took them. The rule must match every attack event of the spec and no benign event.
 
 ## Inputs
 
@@ -18,8 +19,11 @@ your notes. The rule must match every attack event of the spec and no benign eve
 * `RUN_DIR/01-spec/spec.json`: agent 1's frozen spec (format: `agents/spec/OUTPUT.md`).
 * `RUN_DIR/02-overlap/overlap.json` and `decision.json`: agent 2's verdict and the decision.
   Build only when `decision.json` says `"proceed": true`.
-* `02-detection-translation-agent/templates/sigma_rule.md`: the master template, block by block.
-* `02-detection-translation-agent/rulebook.md`: the user's rules for every detection.
+* `RUN_DIR/03-author/sigma_rule.md`: the run's frozen copy of the master template, block by
+  block (written by `scaffold`).
+* `RUN_DIR/03-author/rulebook.md`: the run's frozen copy of the user's rules for every detection
+  (written by `scaffold`). Never read the live `02-detection-translation-agent/rulebook.md` or
+  `templates/sigma_rule.md` instead.
 * `01-detection-as-code/rules/*.yml` (read only): existing rules, for style.
 * `02-detection-translation-agent/agents/author/OUTPUT.md`: the artifact formats.
 

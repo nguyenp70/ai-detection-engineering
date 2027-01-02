@@ -14,9 +14,7 @@
     "file://.kiro/steering/project-rules.md",
     "file://02-detection-translation-agent/agents/author/ROLE.md",
     "file://02-detection-translation-agent/agents/author/OUTPUT.md",
-    "file://02-detection-translation-agent/agents/author/GUARDRAILS.md",
-    "file://02-detection-translation-agent/templates/sigma_rule.md",
-    "file://02-detection-translation-agent/rulebook.md"
+    "file://02-detection-translation-agent/agents/author/GUARDRAILS.md"
   ],
   "permissions": {
     "rules": [

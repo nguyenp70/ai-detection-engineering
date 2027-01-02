@@ -13,12 +13,14 @@ from conftest import FIXED_NOW, needs_bundle, read_json, write_json
 from translator.dryrun import WINDOWS_EXAMPLE, author_example, example_file, start_example_run
 from translator.rulebook import FILTER_PREFIX
 from translator.paths import RULEBOOK_FILE
+from translator.report import head_sha256, report
 from translator.runs import (
     CANDIDATE_FILE,
     NOTES_FILE,
     RULEBOOK_SNAPSHOT_FILE,
     SCAFFOLD_FILE,
     TEMPLATE_SNAPSHOT_FILE,
+    file_sha256,
     load_run,
 )
 from translator.template import TEMPLATE_FILE, check_candidate, existing_rules, load_template, scaffold, technique_url
@@ -181,3 +183,14 @@ def test_the_pysigma_validators_see_the_file_name() -> None:
     issues = validation_issues(text.replace("attack.t1218.011", "attack.t9999"), "short")
     assert {issue.split(":")[0] for issue in issues} == {"FilenameLengthIssue", "InvalidATTACKTagIssue"}
     assert not any("/" in issue.split("rules=")[-1].split("]")[0] for issue in issues), "issues must not hold a path"
+
+
+@needs_bundle
+def test_the_report_states_the_rulebook_copys_hash_and_whether_it_equals_head(scaffolded: Path) -> None:
+    copy = scaffolded / RULEBOOK_SNAPSHOT_FILE
+    head = head_sha256(RULEBOOK_FILE)
+    assert head is not None
+    same = "yes" if file_sha256(copy) == head else "**no**"
+    assert f"| {RULEBOOK_SNAPSHOT_FILE} | {file_sha256(copy)} | {head} | {same} |" in report(scaffolded).read_text(encoding="utf-8")
+    copy.write_text(copy.read_text(encoding="utf-8") + "\nEdited after the scaffold.\n", encoding="utf-8")
+    assert f"| {RULEBOOK_SNAPSHOT_FILE} | {file_sha256(copy)} | {head} | **no** |" in report(scaffolded).read_text(encoding="utf-8")
