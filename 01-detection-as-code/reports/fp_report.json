@@ -452,6 +452,19 @@
       }
     },
     {
+      "rule": "proc_creation_rundll32_user_writable_dll",
+      "title": "Rundll32 Loading a DLL From a User-Writable Folder",
+      "level": "high",
+      "logsource": "process_creation",
+      "replay_tested": false,
+      "baseline_b_hits": 0,
+      "baseline_b_hits_by_behavior": {},
+      "baseline_a_hits": 0,
+      "attack_hits": 0,
+      "precision": null,
+      "per_recording": {}
+    },
+    {
       "rule": "proc_creation_schtasks_create_suspicious",
       "title": "Scheduled Task Created With Suspicious Action",
       "level": "medium",

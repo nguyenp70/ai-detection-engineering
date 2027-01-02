@@ -310,3 +310,7 @@ rules:
         events: >-
           Security 1102 from Microsoft-Windows-Eventlog, TimeCreated 2020-10-22 02:57:56.178. The
           two System 104 events are out of scope.
+  proc_creation_rundll32_user_writable_dll:
+    technique: T1218.011
+    unit_tested_only: 'Proposed by project 02 run 20270102-040759-smoke-rundll32: the rule has no attack-event
+      hit on the pinned OTRF recordings (attack/benign split), so only its unit cases test it.'

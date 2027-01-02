@@ -1,0 +1,47 @@
+title: Rundll32 Loading a DLL From a User-Writable Folder
+id: b06910b8-c366-4c6c-aae4-f4d799687ec0
+status: experimental
+description: >
+  Detects rundll32.exe running a DLL that sits in a folder any user can write to: a user
+  profile's AppData or Downloads folder, or C:\Users\Public. Rundll32 is a signed Windows binary
+  that runs an exported function of a DLL, so attackers use it to run their own code under a
+  trusted process name (System Binary Proxy Execution: Rundll32, T1218.011). Legitimate DLLs it
+  loads normally live under C:\Windows or C:\Program Files. Rundll32 is matched by image path or
+  by the original file name from the PE header, so a renamed copy still alerts. The DLL path,
+  the argument before the comma, must be inside one of the folders; a user folder that appears
+  only as an argument to an export does not match. The rule does not see DLLs loaded by other
+  means, such as regsvr32 or a direct LoadLibrary call, and it needs process creation events
+  with command line logging.
+references:
+- https://attack.mitre.org/techniques/T1218/011/
+author: Phillip Nguyen (AI-assisted, project 02 pipeline)
+date: 2027-01-02
+tags:
+- attack.stealth
+- attack.t1218.011
+logsource:
+  category: process_creation
+  product: windows
+detection:
+  selection_img:
+    - Image|endswith: '\rundll32.exe'
+    - OriginalFileName: 'RUNDLL32.EXE'
+  selection_dll_path:
+    # The DLL path itself must be in the folder. A user folder elsewhere on the command line,
+    # such as the file argument of shell32.dll,OpenAs_RunDLL, is not enough.
+    CommandLine|re|i: '\\(appdata|users\\public|downloads)\\[^,"]*\.dll'
+  condition: all of selection_*
+falsepositives:
+- Per-user installers and updaters that run a setup DLL export from AppData.
+- Developer tooling that builds and tests DLLs in a user folder.
+level: high
+operational:
+  schedule:
+    interval_minutes: 15
+    lookback_minutes: 20
+  expected_volume:
+    alerts_per_day_min: 0
+    alerts_per_day_max: 3
+    basis: Generic estimate for a fleet of a few hundred managed Windows workstations. Rundll32 running
+      a DLL from a user-writable folder is rare in a managed fleet. Most hits would come from per-user
+      installers or developer tooling, so expect zero alerts on most days and a few at most on busy days.

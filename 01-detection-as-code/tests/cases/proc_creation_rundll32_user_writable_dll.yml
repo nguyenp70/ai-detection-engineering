@@ -1,0 +1,52 @@
+# Synthetic events for rules/proc_creation_rundll32_user_writable_dll.yml
+# Written by project 02 run 20270102-040759-smoke-rundll32: spec scenarios, rulebook entries and events added by agent 4.
+match:
+  - # A Word macro starts rundll32 with a DLL from the user's AppData\Local\Vendor folder.
+    Image: C:\Windows\System32\rundll32.exe
+    OriginalFileName: RUNDLL32.EXE
+    CommandLine: C:\Windows\System32\rundll32.exe C:\Users\alice\AppData\Local\Vendor\loader.dll,Run
+    ParentImage: C:\Program Files\Microsoft Office\root\Office16\WINWORD.EXE
+    User: EXAMPLE\alice
+  - # A renamed copy of rundll32 in the user's Downloads folder loads a DLL from C:\Users\Public.
+    Image: C:\Users\bob\Downloads\svchost32.exe
+    OriginalFileName: RUNDLL32.EXE
+    CommandLine: svchost32.exe C:\Users\Public\Libraries\net.dll,Init
+    ParentImage: C:\Windows\System32\cmd.exe
+    User: EXAMPLE\bob
+  - # A script host starts the 32-bit rundll32 with a DLL staged in the user's Temp folder.
+    Image: C:\Windows\SysWOW64\rundll32.exe
+    OriginalFileName: RUNDLL32.EXE
+    CommandLine: '"C:\Windows\SysWOW64\rundll32.exe" "C:\Users\carol\AppData\Local\Temp\x64\payload.dll",Main'
+    ParentImage: C:\Windows\System32\mshta.exe
+    User: EXAMPLE\carol
+no_match:
+  - # Rundll32 opens a Control Panel applet from System32. Same program, legitimate DLL.
+    Image: C:\Windows\System32\rundll32.exe
+    OriginalFileName: RUNDLL32.EXE
+    CommandLine: rundll32.exe shell32.dll,Control_RunDLL access.cpl
+    ParentImage: C:\Windows\explorer.exe
+    User: EXAMPLE\dave
+  - # A vendor sync tool runs from the same user-writable AppData\Local\Programs folder as the attacks, but it is not rundll32.
+    Image: C:\Users\bob\AppData\Local\Programs\Contoso\contoso-sync.exe
+    OriginalFileName: contoso-sync.exe
+    CommandLine: contoso-sync.exe --background
+    ParentImage: C:\Windows\explorer.exe
+    User: EXAMPLE\bob
+  - # Explorer's Open With helper runs rundll32 from System32 with shell32.dll. A file from the user's Temp folder is only an argument, not the DLL loaded.
+    Image: C:\Windows\System32\rundll32.exe
+    OriginalFileName: RUNDLL32.EXE
+    CommandLine: rundll32.exe C:\Windows\System32\shell32.dll,OpenAs_RunDLL C:\Users\carol\AppData\Local\Temp\report.pdf
+    ParentImage: C:\Windows\explorer.exe
+    User: EXAMPLE\carol
+  - # Microsoft.exe run from a user's Downloads folder, with a matching original file name.
+    Image: C:\Users\dave\Downloads\Microsoft.exe
+    OriginalFileName: Microsoft.exe
+    CommandLine: '"C:\Users\dave\Downloads\Microsoft.exe" /install'
+    ParentImage: C:\Windows\explorer.exe
+    User: EXAMPLE\dave
+  - # The same file with the path in lower case.
+    Image: c:\users\erin\downloads\microsoft.exe
+    OriginalFileName: Microsoft.exe
+    CommandLine: c:\users\erin\downloads\microsoft.exe
+    ParentImage: C:\Windows\explorer.exe
+    User: EXAMPLE\erin

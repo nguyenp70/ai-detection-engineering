@@ -23,6 +23,7 @@ Every hit on a benign baseline is a false positive by construction. Precision on
 | `proc_creation_office_spawn_script_host` | high | process_creation | 0 | 21 | 0 | n/a (no hits) |
 | `proc_creation_powershell_encoded_command` | medium | process_creation | 0 | 114 | 3 | 1.00 (3/3) |
 | `proc_creation_reg_save_credential_hives` | high | process_creation | 0 | 33 | 1 | 1.00 (1/1) |
+| `proc_creation_rundll32_user_writable_dll` | high | process_creation | 0 | 0 | 0 | n/a (no hits) |
 | `proc_creation_schtasks_create_suspicious` | medium | process_creation | 0 | 18 | 2 | 1.00 (2/2) |
 | `proc_creation_wevtutil_clear_log` | high | process_creation | 0 | 3 | 0 | n/a (no hits) |
 | `proc_creation_whoami_privilege_discovery` | low | process_creation | 0 | 67 | 2 | 1.00 (2/2) |
