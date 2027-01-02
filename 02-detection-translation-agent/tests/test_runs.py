@@ -101,7 +101,7 @@ def _write_recipe(workflows_dir: Path) -> None:
             {"id": "intake", "agent": "dac-spec", "prompt": "..."},
             {"id": "loop", "type": "repeat", "steps": [
                 {"id": "draft", "agent": "dac-spec", "prompt": "..."},
-                {"id": "review", "agent": "dac-spec", "prompt": "...", "modelId": "claude-sonnet-5.6"},
+                {"id": "review", "agent": "dac-spec", "prompt": "...", "modelId": "claude-sonnet-5.5"},
             ]},
         ],
     }
@@ -118,7 +118,7 @@ def test_record_step_records_the_recipe_model(run_dir: Path, tmp_path: Path) -> 
     assert [(item.workflow, item.step, item.model) for item in steps] == [
         ("dac-spec", "intake", "claude-haiku-5.5"),
         ("dac-spec", "draft", "claude-haiku-5.5"),
-        ("dac-spec", "review", "claude-sonnet-5.6"),
+        ("dac-spec", "review", "claude-sonnet-5.5"),
     ]
     assert all(item.recorded_at.endswith("+00:00") for item in steps)
 

@@ -21,6 +21,7 @@ About the name: the repo is called `ai-detection-engineering` after the AI detec
 Build 01 first. Project 02 reuses its rules, test events and gates.
 
 ## Docs
+- [CHANGELOG.md](CHANGELOG.md): history of the whole repository by merge date, with links to each pull request and `dac-v*` release.
 
 - [docs/llm-setup.md](docs/llm-setup.md): Kiro model selection for the four pipeline agents.
 - [docs/data-sources.md](docs/data-sources.md): datasets and rule sources, with licensing notes.

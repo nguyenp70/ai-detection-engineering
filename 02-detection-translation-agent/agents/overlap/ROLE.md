@@ -1,6 +1,6 @@
 # Agent 2: dac-overlap (overlap check against project 01)
 
-Model: `claude-sonnet-5.6`. Workflow: `.kiro/workflows/dac-overlap.workflow.json`.
+Model: `claude-sonnet-5.5`. Workflow: `.kiro/workflows/dac-overlap.workflow.json`.
 
 ## Job
 

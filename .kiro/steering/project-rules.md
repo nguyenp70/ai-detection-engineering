@@ -24,7 +24,7 @@ Create a new venv with `uv venv --python 3.12 --seed .venv` (see the root README
 ## LLM work
 
 - Agent 1 (spec): `claude-haiku-5.5`.
-- Agents 2 (overlap) and 3 (author): `claude-sonnet-5.6`.
+- Agents 2 (overlap) and 3 (author): `claude-sonnet-5.5`.
 - Agent 4 (validator): `claude-opus-5.5`.
 
 LLM work runs through Kiro workflows with the per-agent models above; requests and the rulebook must contain only public or synthetic content.

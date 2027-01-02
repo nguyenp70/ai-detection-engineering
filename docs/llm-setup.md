@@ -7,11 +7,11 @@ Every LLM step in this repository runs inside Kiro, as a step of one of the four
 | Agent | Recipe | Custom agent | Model ID | Lifecycle status |
 |---|---|---|---|---|
 | 1 Spec | `.kiro/workflows/dac-spec.workflow.json` | `.kiro/agents/dac-spec.json` | `claude-haiku-5.5` | Active |
-| 2 Overlap | `.kiro/workflows/dac-overlap.workflow.json` | `.kiro/agents/dac-overlap.json` | `claude-sonnet-5.6` | Experimental |
-| 3 Author | `.kiro/workflows/dac-author.workflow.json` | `.kiro/agents/dac-author.json` | `claude-sonnet-5.6` | Experimental |
+| 2 Overlap | `.kiro/workflows/dac-overlap.workflow.json` | `.kiro/agents/dac-overlap.json` | `claude-sonnet-5.5` | Active |
+| 3 Author | `.kiro/workflows/dac-author.workflow.json` | `.kiro/agents/dac-author.json` | `claude-sonnet-5.5` | Active |
 | 4 Validator | `.kiro/workflows/dac-validate.workflow.json` | `.kiro/agents/dac-validate.json` | `claude-opus-5.5` | Active |
 
-Each agent uses the latest model of its family listed on Kiro's [available models](https://kiro.dev/docs/models/available-models/) page. Sonnet 5.6 is Experimental and a Kiro Excluded Model (no output indemnity, US-only inference). `claude-sonnet-5.5` is the latest Active Sonnet; to use it, change `modelId` in the two Sonnet recipes, `model` in the two Sonnet agent files and `MODEL_PINS` in `02-detection-translation-agent/src/translator/models.py`.
+Models come from Kiro's [available models](https://kiro.dev/docs/models/available-models/) page. Haiku and Opus are the latest of their family. For Sonnet, the user chose `claude-sonnet-5.5`, the latest generally available (Active) Sonnet, over the newer `claude-sonnet-5.6`, which is Experimental and a Kiro Excluded Model (no output indemnity, US-only inference). To change a model, change `modelId` in the recipe, `model` in the agent file and `MODEL_PINS` in `02-detection-translation-agent/src/translator/models.py`.
 
 ## How Kiro picks a step's model
 

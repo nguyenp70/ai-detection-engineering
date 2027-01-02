@@ -1,6 +1,6 @@
 # Agent 3: dac-author (Sigma rule from the master template and the rulebook)
 
-Model: `claude-sonnet-5.6`. Workflow: `.kiro/workflows/dac-author.workflow.json`.
+Model: `claude-sonnet-5.5`. Workflow: `.kiro/workflows/dac-author.workflow.json`.
 
 ## Job
 
