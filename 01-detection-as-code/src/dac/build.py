@@ -6,11 +6,16 @@ Each target fixes its backend and pipelines, so the output for a rule is always 
 
 * duckdb: ``dac.compile`` with ``dac.pipelines.otrf_pipeline`` and table ``events``, the form
   the replay tests run against an OTRF recording loaded by ``dac.datasets.load_otrf_dataset``.
+  Linux rules use ``dac.pipelines.linux_pipeline`` instead, so their SQL keeps Sigma's field
+  names on table ``events`` with no Channel or EventID condition.
 * splunk: ``sysmon_pipeline() + splunk_windows_pipeline()``. Splunk's Sysmon add-on keeps the
   Sysmon field names; the pipelines add the ``source=`` channel and ``EventCode`` scoping.
 * elastic: Lucene query strings with ``sysmon_pipeline() + ecs_windows()``, for the ECS field
   names that Winlogbeat 7+ and Elastic Agent write, scoped by ``winlog.channel`` and
   ``event.code``.
+
+The Windows pipelines of the splunk and elastic targets leave Linux rules unchanged, so Linux
+SPL and Lucene keep Sigma's field names with no source scoping.
 
 pySigma binds pipeline conditions to one pipeline, so every conversion builds fresh pipelines
 and a fresh backend. Every rule is converted for every target before anything is written, so
@@ -32,7 +37,8 @@ from sigma.pipelines.splunk import splunk_windows_pipeline
 from sigma.pipelines.sysmon import sysmon_pipeline
 
 from dac.compile import compile_rule_file
-from dac.pipelines import otrf_pipeline
+from dac.events import is_linux
+from dac.pipelines import linux_pipeline, otrf_pipeline
 
 logger = logging.getLogger(__name__)
 
@@ -68,8 +74,13 @@ def _read_rule(path: Path) -> SigmaCollection:
 
 
 def convert_duckdb(path: Path) -> str:
-    """Convert a rule file to DuckDB SQL for an OTRF table named ``events``."""
-    return _single_query(path, "duckdb", compile_rule_file(path, DUCKDB_TABLE, otrf_pipeline()))
+    """Convert a rule file to DuckDB SQL for a table named ``events``.
+
+    Windows rules are compiled for an OTRF recording, Linux rules for Sigma field names.
+    """
+    linux = any(is_linux(rule.logsource) for rule in _read_rule(path).rules)
+    pipeline = linux_pipeline() if linux else otrf_pipeline()
+    return _single_query(path, "duckdb", compile_rule_file(path, DUCKDB_TABLE, pipeline))
 
 
 def convert_splunk(path: Path) -> str:

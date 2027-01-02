@@ -73,8 +73,8 @@ def parse_budget(text: str, source: str) -> Budget:
     return budget
 
 
-def report_hits(report: dict[str, Any], source: str) -> dict[str, dict[str, int]]:
-    """Per rule, the hits on each gated baseline. Baseline A must be measured on every recording."""
+def report_hits(report: dict[str, Any], source: str) -> dict[str, dict[str, int | None]]:
+    """Per rule, the hits on each gated baseline (None: not measured). Baseline A must be measured on every recording."""
     recordings = report["baseline_a"]
     if recordings["recordings_present"] != recordings["recordings_total"]:
         raise GateError(
@@ -98,6 +98,9 @@ def check(
     ]
     for rule, counts in hits.items():
         for key, count in counts.items():
+            if count is None:
+                # Not measured: a Linux rule has no Windows baseline to be counted on.
+                continue
             allowed = budget.get(rule, {}).get(key, DEFAULT_BUDGET)
             base_allowed = base_budget.get(rule, {}).get(key, DEFAULT_BUDGET)
             if count > allowed:

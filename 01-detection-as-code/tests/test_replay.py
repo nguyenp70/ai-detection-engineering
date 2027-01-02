@@ -23,6 +23,7 @@ from sigma.rule import SigmaRule
 
 from dac.compile import compile_rule_file
 from dac.datasets import DATA_DIR, load_otrf_dataset
+from dac.events import is_linux
 from dac.pipelines import otrf_pipeline
 from dac.runner import run_query
 
@@ -67,10 +68,13 @@ def rule_query(rule: str) -> str:
     return query
 
 
-def rule_techniques(rule: str) -> set[str]:
+def load_rule(rule: str) -> SigmaRule:
     with RULE_FILES[rule].open(encoding="utf-8") as handle:
-        sigma_rule = SigmaRule.from_yaml(handle.read())
-    return {tag.name.upper() for tag in sigma_rule.tags if tag.namespace == "attack"}
+        return SigmaRule.from_yaml(handle.read())
+
+
+def rule_techniques(rule: str) -> set[str]:
+    return {tag.name.upper() for tag in load_rule(rule).tags if tag.namespace == "attack"}
 
 
 def expected_hits(rule: str, dataset: str) -> int:
@@ -123,6 +127,8 @@ def test_dataset_file_matches_recorded_hash(name: str) -> None:
     [
         pytest.param(rule, dataset, id=f"{rule}-{dataset}", marks=needs_dataset(dataset))
         for rule in RULE_FILES
+        # The OTRF recordings hold only Windows events, so Linux rules are not replayed.
+        if not is_linux(load_rule(rule).logsource)
         for dataset in DATASETS
     ],
 )

@@ -120,7 +120,7 @@ Every number below comes from a committed generated report or from a command run
 | Rules with a replay of their attack | 11 of 16 | Rules with a `tests/replay.yml` entry not marked `lab_housekeeping`. Of the other 5, 4 have no public recording (certutil, net group member add, Office spawning a script host, wevtutil), and `win_security_audit_log_cleared` has only lab-housekeeping hits. | [tests/replay.yml](tests/replay.yml) |
 | Replay pass rate | 224 of 224 checks pass | `test_replay_hit_count` asserts the exact hit count of every rule on every recording (16 rules × 14 recordings): 16 checks expect the hand-counted attack hits, 4 expect the lab's log clears, and 204 expect 0. Data: 14 OTRF recordings, 28,063 events. `python -m pytest -q tests/test_replay.py -k test_replay_hit_count`: 224 passed. | [tests/replay.yml](tests/replay.yml), [schema.md](reports/schema.md) |
 | Unit cases | 88 positive and 74 negative events, all passing | Synthetic events written for each rule in `tests/cases/`, run through the compiled DuckDB SQL. | `tests/cases/` |
-| Test suite | 642 passed; without the downloaded data, 349 passed and 293 skipped | `python -m pytest -q` with all 14 recordings and the ATT&CK bundle in `data/`, then with them moved aside. | local runs |
+| Test suite | 694 passed; without the downloaded data, 401 passed and 293 skipped | `python -m pytest -q` with all 14 recordings and the ATT&CK bundle in `data/`, then with them moved aside. | local runs |
 | False positives, baseline A | 4 hits, all `win_security_audit_log_cleared`; 0 for the other 15 rules | Hits on the 24,924 non-attack events of the 14 OTRF recordings. The 4 hits are the lab clearing the Security log before recording. | [fp_report.md](reports/fp_report.md) |
 | False positives, baseline B | 788 hits over 15 rules; the noisiest is `proc_access_lsass_memory_read` with 221 | Hits on 45,954 synthetic events (seed 1337, 40 workstations and 5 servers, 5 days). The generator and its rates were written by this project. | [fp_report.md](reports/fp_report.md), [benign_baselines.md](reports/benign_baselines.md) |
 | Precision on attack data | 0.85 (23 of 27 hits) | Hits on attack events over all hits on the 14 recordings. Each of the 11 rules with attack hits scores 1.00; the log-clear rule scores 0.00 (0 of 4). | [fp_report.md](reports/fp_report.md) |
@@ -139,6 +139,7 @@ Every number below comes from a committed generated report or from a command run
 - **Shadow-runs show reproducibility only.** All 16 rules reached `test` after 8 clean scheduled nightly runs (2026-12-22 to 2026-12-29), and none is `stable` yet. A shadow-run replays the same pinned data every night, so it shows reproducibility, not behavior on new traffic.
 - **No human approval is enforced.** The ruleset on `main` requires a pull request and the four checks, with 0 approving reviews, because the repository has one maintainer. [pipeline-design.md](../docs/pipeline-design.md) asks for human approval; the M6 branch-protection box is ticked with this note, and the human step is the maintainer's merge.
 - **No AI review step yet.** M8 is not built, so stage 7 of the pipeline design does not run.
+- **Linux rules are unit-tested only.** A Linux rule is never replayed and not measured on either false-positive baseline, because the pinned recordings and the synthetic generator hold only Windows events (see [Linux rules](#linux-rules)).
 
 ## Lessons learned
 
@@ -297,6 +298,15 @@ Elastic output is Lucene query strings only. Lucene is the backend's default for
 
 The SPL and Lucene queries are not run against Splunk or Elastic. The golden-file tests in `tests/test_build.py` catch output changes for every backend, not correctness. Only the DuckDB SQL is executed by the unit and replay tests.
 
+### Linux rules
+
+A rule with `logsource: {category: process_creation, product: linux}` is supported; no rule in `rules/` is one yet. Its synthetic test events use the `linux_process_creation` schema in `dac.events`: `Image`, `CommandLine`, `ParentImage`, `ParentCommandLine`, `User` and `CurrentDirectory`. Other Linux log sources fail to build.
+
+- Linux rules are unit-tested only: their `tests/cases/` events run through the DuckDB SQL, and their `tests/replay.yml` entry must be `unit_tested_only`. They are never replayed, because there is no pinned Linux recording.
+- `scripts/fp_report.py` reports them as "not measured" on both baselines, because both are Windows data, and `scripts/fp_gate.py` skips them.
+- The DuckDB SQL uses `dac.pipelines.linux_pipeline()`: Sigma field names on table `events`, with no Channel or EventID condition.
+- The Splunk and Elastic Windows pipelines leave a Linux rule unchanged, so its SPL and Lucene keep Sigma field names with no source scoping.
+
 To change the golden files on purpose (after editing a rule, a pipeline or a backend version):
 
 ```bash
@@ -345,6 +355,23 @@ Two validators load MITRE data, which by default is downloaded from the latest r
 
 - `attacktag` runs against the ATT&CK 20.1 bundle pinned in `tests/attack_stix.yml`, in `tests/test_coverage.py::test_pysigma_attack_tag_validator_accepts_every_rule`, so a new ATT&CK release cannot change the result. It rejected `attack.defense-evasion` and `attack.t1070.001` before the rules were retagged for ATT&CK 20.1.
 - `d3_fendtag` downloads MITRE D3FEND only for a rule with a `d3fend.*` tag. No rule has one, and the test makes that download fail rather than fetch unpinned data.
+
+### Operational metadata
+
+A rule may carry an optional top-level `operational` key with its run schedule and expected alert volume, because Sigma has no standard field for either. pySigma keeps the key in `SigmaRule.custom_attributes`, the backends ignore it, and all 32 validators accept it. `dac.operational.validate_operational` checks it in `tests/test_rule_cases.py::test_rule_operational_metadata`:
+
+```yaml
+operational:
+  schedule:
+    interval_minutes: 15        # whole number above 0
+    lookback_minutes: 20        # at least interval_minutes
+  expected_volume:
+    alerts_per_day_min: 0       # whole number, 0 or more
+    alerts_per_day_max: 5       # at least alerts_per_day_min
+    basis: Where these numbers come from.
+```
+
+Both sections and all five keys are required when the key is present, and unknown keys fail. No rule has the key yet.
 
 ### False-positive gate
 

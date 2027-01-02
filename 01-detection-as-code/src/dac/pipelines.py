@@ -10,6 +10,9 @@ field names its log shipper (NXLog) wrote. The OTRF pipeline does two things:
   and PowerShell events.
 
 The field names are documented in ``reports/schema.md``.
+
+Linux rules have no OTRF recording. ``linux_pipeline`` compiles them for a table of synthetic
+Linux events with Sigma's own field names, so it maps nothing and only fails closed.
 """
 
 from __future__ import annotations
@@ -24,7 +27,7 @@ from sigma.processing.transformations import (
     RuleFailureTransformation,
 )
 
-from dac.events import SCHEMAS
+from dac.events import LINUX_PRODUCT, SCHEMAS
 
 SYSMON_CHANNEL = "Microsoft-Windows-Sysmon/Operational"
 SECURITY_CHANNEL = "Security"
@@ -106,3 +109,28 @@ def otrf_columns() -> dict[str, str]:
     columns.setdefault("Channel", "VARCHAR")
     columns.setdefault("EventID", "INTEGER")
     return columns
+
+
+def linux_pipeline() -> ProcessingPipeline:
+    """Return the pipeline for Linux rules: no field mapping, and only Linux process_creation.
+
+    Any other log source fails, because there is no Linux schema for it and the rule would
+    otherwise compile against columns that do not exist.
+    """
+    return ProcessingPipeline(
+        name="Linux process_creation",
+        priority=20,
+        items=[
+            ProcessingItem(
+                identifier="linux_unsupported_logsource",
+                transformation=RuleFailureTransformation(
+                    "Log source not supported by the Linux pipeline"
+                ),
+                # A fresh condition per call, because pySigma binds a condition to one pipeline.
+                rule_conditions=[
+                    LogsourceCondition(category="process_creation", product=LINUX_PRODUCT)
+                ],
+                rule_condition_negation=True,
+            ),
+        ],
+    )

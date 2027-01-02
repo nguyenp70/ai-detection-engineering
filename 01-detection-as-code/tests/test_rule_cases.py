@@ -24,6 +24,7 @@ from sigma.validation import SigmaValidator
 
 from dac.compile import compile_rule_file
 from dac.events import EVENT_ID_COLUMN, load_events, schema_key
+from dac.operational import OPERATIONAL_KEY, validate_operational
 from dac.runner import run_query
 
 PROJECT_DIR = Path(__file__).resolve().parent.parent
@@ -69,6 +70,16 @@ def test_rule_metadata(rule_path: Path) -> None:
     assert any(tag in ATTACK_TACTICS for tag in attack_tags), "rule needs an ATT&CK tactic tag"
     assert any(TECHNIQUE_TAG.match(tag) for tag in attack_tags), "rule needs an ATT&CK technique tag"
     assert len(compile_rule_file(rule_path, "events")) == 1
+
+
+@pytest.mark.parametrize("rule_path", RULE_FILES, ids=lambda p: p.stem)
+def test_rule_operational_metadata(rule_path: Path) -> None:
+    """The optional custom ``operational`` key (run schedule, expected alert volume) is well formed."""
+    with rule_path.open(encoding="utf-8") as handle:
+        raw = yaml.safe_load(handle)
+    if OPERATIONAL_KEY not in raw:
+        return
+    assert validate_operational(raw[OPERATIONAL_KEY]) == []
 
 
 def _configured_validators() -> tuple[SigmaValidator, dict[str, type]]:
