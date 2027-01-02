@@ -1,0 +1,50 @@
+{
+  "name": "dac-author",
+  "description": "Agent 3: fill the master Sigma template block by block and apply every rulebook entry to write the candidate rule.",
+  "inputs": {
+    "run_dir": "string"
+  },
+  "modelId": "claude-sonnet-5.6",
+  "steps": [
+    {
+      "type": "step",
+      "id": "gate",
+      "agent": "dac-author",
+      "prompt": "Run folder: {{run_dir}} (relative to the workspace root; run every command from the workspace root). Follow 02-detection-translation-agent/agents/author/ROLE.md, OUTPUT.md and GUARDRAILS.md; read them first if they are not in your context.\n1. Record the step: `02-detection-translation-agent/.venv/bin/python -m translator record-step \"{{run_dir}}\" --workflow dac-author --step gate`.\n2. Task: run `02-detection-translation-agent/.venv/bin/python -m translator check overlap \"{{run_dir}}\"` and `02-detection-translation-agent/.venv/bin/python -m translator check decision \"{{run_dir}}\"`, and read {{run_dir}}/02-overlap/decision.json. Then run `02-detection-translation-agent/.venv/bin/python -m translator scaffold \"{{run_dir}}\"`; if it says the files are already scaffolded, go on with them and never delete them.\n3. Check: both checks exit 0, decision.json says \"proceed\": true, and scaffold exits 0 (or reports already scaffolded). Otherwise send_message severity error with the problems and stop.\n4. Signal: send_message severity success listing the rulebook entries in {{run_dir}}/03-author/notes.json."
+    },
+    {
+      "type": "step",
+      "id": "metadata",
+      "agent": "dac-author",
+      "prompt": "Run folder: {{run_dir}} (relative to the workspace root; run every command from the workspace root). Follow 02-detection-translation-agent/agents/author/ROLE.md, OUTPUT.md and GUARDRAILS.md; read them first if they are not in your context.\n1. Record the step: `02-detection-translation-agent/.venv/bin/python -m translator record-step \"{{run_dir}}\" --workflow dac-author --step metadata`.\n2. Task: following the title, description, falsepositives and File name sections of 02-detection-translation-agent/templates/sigma_rule.md, replace the TODO placeholder in title, description and falsepositives of {{run_dir}}/03-author/candidate.yml, and set rule_stem in {{run_dir}}/03-author/notes.json. Never change a code-owned block.\n3. Check: run `02-detection-translation-agent/.venv/bin/python -m translator check candidate \"{{run_dir}}\" --stage metadata` and fix until the only problem left is the detection placeholder, which the logic step fills.\n4. Signal: send_message severity success with the title and rule_stem."
+    },
+    {
+      "type": "step",
+      "id": "logic",
+      "agent": "dac-author",
+      "prompt": "Run folder: {{run_dir}} (relative to the workspace root; run every command from the workspace root). Follow 02-detection-translation-agent/agents/author/ROLE.md, OUTPUT.md and GUARDRAILS.md; read them first if they are not in your context.\n1. Record the step: `02-detection-translation-agent/.venv/bin/python -m translator record-step \"{{run_dir}}\" --workflow dac-author --step logic`.\n2. Task: write the detection block of {{run_dir}}/03-author/candidate.yml: selection_* blocks, filter_* blocks each with a comment saying why it is safe, and a condition. Match a Windows program by Image|endswith and OriginalFileName; use only the log source's schema fields. The rule must match every attack event in {{run_dir}}/01-spec/spec.json and no benign event. Never write or change test events.\n3. Check: run `02-detection-translation-agent/.venv/bin/python -m translator check candidate \"{{run_dir}}\" --stage logic` and fix the detection until it exits 0; then `02-detection-translation-agent/.venv/bin/python -m translator check candidate \"{{run_dir}}\" --stage metadata` must exit 0 too.\n4. Signal: send_message severity success with a short description of the detection logic."
+    },
+    {
+      "type": "step",
+      "id": "rulebook",
+      "agent": "dac-author",
+      "prompt": "Run folder: {{run_dir}} (relative to the workspace root; run every command from the workspace root). Follow 02-detection-translation-agent/agents/author/ROLE.md, OUTPUT.md and GUARDRAILS.md; read them first if they are not in your context.\n1. Record the step: `02-detection-translation-agent/.venv/bin/python -m translator record-step \"{{run_dir}}\" --workflow dac-author --step rulebook`.\n2. Task: read 02-detection-translation-agent/rulebook.md. For each decision in {{run_dir}}/03-author/notes.json rulebook, set applicable and reason, and keep risk equal to the entry's. A relevant entry gets its own filter_rulebook_<id> block with a comment, and the condition must exclude it. A relevant high-risk entry is applied the narrow way its narrowing says, with narrowed true and how filled in (RB-001: never exclude by file name alone).\n3. Check: run `02-detection-translation-agent/.venv/bin/python -m translator check candidate \"{{run_dir}}\" --stage rulebook` and `02-detection-translation-agent/.venv/bin/python -m translator check candidate \"{{run_dir}}\" --stage logic` and fix until both exit 0.\n4. Signal: send_message severity success with one line per entry: id, applicable, narrowed. Flag every narrowed high-risk entry for review."
+    },
+    {
+      "type": "step",
+      "id": "notes",
+      "agent": "dac-author",
+      "prompt": "Run folder: {{run_dir}} (relative to the workspace root; run every command from the workspace root). Follow 02-detection-translation-agent/agents/author/ROLE.md, OUTPUT.md and GUARDRAILS.md; read them first if they are not in your context.\n1. Record the step: `02-detection-translation-agent/.venv/bin/python -m translator record-step \"{{run_dir}}\" --workflow dac-author --step notes`.\n2. Task: fill fp_notes and references (public URLs only) in {{run_dir}}/03-author/notes.json; make the rule's falsepositives agree with fp_notes; keep the scaffold's ATT&CK URLs in the rule's references.\n3. Check: run `02-detection-translation-agent/.venv/bin/python -m translator check candidate \"{{run_dir}}\" --stage notes` and fix until it exits 0.\n4. Signal: send_message severity success with the false positive notes."
+    },
+    {
+      "type": "step",
+      "id": "self-check",
+      "agent": "dac-author",
+      "prompt": "Run folder: {{run_dir}} (relative to the workspace root; run every command from the workspace root). Follow 02-detection-translation-agent/agents/author/ROLE.md, OUTPUT.md and GUARDRAILS.md; read them first if they are not in your context.\n1. Record the step: `02-detection-translation-agent/.venv/bin/python -m translator record-step \"{{run_dir}}\" --workflow dac-author --step self-check`.\n2. Task: review the whole candidate against templates/sigma_rule.md and the spec once more; change only your own blocks and notes.json.\n3. Check: run `02-detection-translation-agent/.venv/bin/python -m translator check candidate \"{{run_dir}}\" --source author` (every stage plus the 32 pySigma validators) and fix until it exits 0, then run `02-detection-translation-agent/.venv/bin/python -m translator check candidate \"{{run_dir}}\" --source author --freeze` once.\n4. Signal: send_message severity success with the rule_stem, the title and the flagged rulebook entries. Make that summary your final response.",
+      "artifacts": {
+        "candidate": "{{run_dir}}/03-author/candidate.yml",
+        "notes": "{{run_dir}}/03-author/notes.json"
+      }
+    }
+  ]
+}

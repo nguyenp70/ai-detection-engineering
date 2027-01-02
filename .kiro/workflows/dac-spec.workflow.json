@@ -1,0 +1,50 @@
+{
+  "name": "dac-spec",
+  "description": "Agent 1: turn a detection request into 01-spec/spec.json (what, device, log source, ATT&CK, severity, volume, schedule, explanation, synthetic events).",
+  "inputs": {
+    "run_dir": "string"
+  },
+  "modelId": "claude-haiku-5.5",
+  "steps": [
+    {
+      "type": "step",
+      "id": "intake",
+      "agent": "dac-spec",
+      "prompt": "Run folder: {{run_dir}} (relative to the workspace root; run every command from the workspace root). Follow 02-detection-translation-agent/agents/spec/ROLE.md, OUTPUT.md and GUARDRAILS.md; read them first if they are not in your context.\n1. Record the step: `02-detection-translation-agent/.venv/bin/python -m translator record-step \"{{run_dir}}\" --workflow dac-spec --step intake`.\n2. Task: run `02-detection-translation-agent/.venv/bin/python -m translator check request \"{{run_dir}}\" --freeze`; if it fails, send_message severity error with its output and stop. Read {{run_dir}}/request.md, {{run_dir}}/source_rule.txt when it exists, and {{run_dir}}/run.json. Apply the data rule in GUARDRAILS.md; if the request fails it, or is too vague to say what should alert, send_message severity warning with one short question and wait for the answer. Decide input_kind (request, rule or both) and source_language (run.json source_language, or null when there is no rule). Create {{run_dir}}/01-spec/spec.json with only schema_version 1, run_id (copied from run.json), input_kind and source_language.\n3. Check: run `02-detection-translation-agent/.venv/bin/python -m translator check spec \"{{run_dir}}\" --partial` and fix 01-spec/spec.json until it exits 0.\n4. Signal: send_message severity success with input_kind, source_language and a one-line summary of the request."
+    },
+    {
+      "type": "step",
+      "id": "translate",
+      "agent": "dac-spec",
+      "prompt": "Run folder: {{run_dir}} (relative to the workspace root; run every command from the workspace root). Follow 02-detection-translation-agent/agents/spec/ROLE.md, OUTPUT.md and GUARDRAILS.md; read them first if they are not in your context.\n1. Record the step: `02-detection-translation-agent/.venv/bin/python -m translator record-step \"{{run_dir}}\" --workflow dac-spec --step translate`.\n2. Task: from the request (and the source rule's logic, not its syntax) add title, detects, device, logsource and fields to {{run_dir}}/01-spec/spec.json. device.os is windows or linux and equals logsource.product; the log source and every field must exist in EVENT_SCHEMAS (01-detection-as-code/src/dac/events.py). If the device is unclear, send_message severity warning asking whether it is Windows or Linux, and wait.\n3. Check: run `02-detection-translation-agent/.venv/bin/python -m translator check spec \"{{run_dir}}\" --partial` and fix 01-spec/spec.json until it exits 0.\n4. Signal: send_message severity success with the title, device, log source and fields."
+    },
+    {
+      "type": "step",
+      "id": "map-attack",
+      "agent": "dac-spec",
+      "prompt": "Run folder: {{run_dir}} (relative to the workspace root; run every command from the workspace root). Follow 02-detection-translation-agent/agents/spec/ROLE.md, OUTPUT.md and GUARDRAILS.md; read them first if they are not in your context.\n1. Record the step: `02-detection-translation-agent/.venv/bin/python -m translator record-step \"{{run_dir}}\" --workflow dac-spec --step map-attack`.\n2. Task: add attack (tactics as ATT&CK 20.1 shortnames, techniques as IDs, the most specific sub-technique that fits) to {{run_dir}}/01-spec/spec.json. Run `02-detection-translation-agent/.venv/bin/python -m translator attack-validate \"{{run_dir}}\"`. The mapping is accepted only when it passes; replace any tactic or technique it rejects, never keep one.\n3. Check: `02-detection-translation-agent/.venv/bin/python -m translator attack-validate \"{{run_dir}}\"` and `02-detection-translation-agent/.venv/bin/python -m translator check spec \"{{run_dir}}\" --partial` both exit 0; fix the spec until they do.\n4. Signal: send_message severity success with each technique ID and its name from {{run_dir}}/01-spec/attack_check.json."
+    },
+    {
+      "type": "step",
+      "id": "operational",
+      "agent": "dac-spec",
+      "prompt": "Run folder: {{run_dir}} (relative to the workspace root; run every command from the workspace root). Follow 02-detection-translation-agent/agents/spec/ROLE.md, OUTPUT.md and GUARDRAILS.md; read them first if they are not in your context.\n1. Record the step: `02-detection-translation-agent/.venv/bin/python -m translator record-step \"{{run_dir}}\" --workflow dac-spec --step operational`.\n2. Task: add operational (severity; expected_volume with alerts_per_day_min, alerts_per_day_max and basis; schedule with interval_minutes, lookback_minutes of at least the interval, and rationale) and explanation (at least 300 characters: the technique, why it matters, how the rule recognizes it, what it cannot see, expected false positives) to {{run_dir}}/01-spec/spec.json. Volumes and schedules are estimates for a generic environment; never use employer thresholds.\n3. Check: run `02-detection-translation-agent/.venv/bin/python -m translator check spec \"{{run_dir}}\" --partial` and fix 01-spec/spec.json until it exits 0.\n4. Signal: send_message severity success with the severity, the alerts-per-day range and the schedule."
+    },
+    {
+      "type": "step",
+      "id": "scenarios",
+      "agent": "dac-spec",
+      "prompt": "Run folder: {{run_dir}} (relative to the workspace root; run every command from the workspace root). Follow 02-detection-translation-agent/agents/spec/ROLE.md, OUTPUT.md and GUARDRAILS.md; read them first if they are not in your context.\n1. Record the step: `02-detection-translation-agent/.venv/bin/python -m translator record-step \"{{run_dir}}\" --workflow dac-spec --step scenarios`.\n2. Task: add scenarios to {{run_dir}}/01-spec/spec.json: at least 2 (aim for 3) attack events the rule must match and at least 2 (aim for 3) benign near misses it must not match. No rule exists yet: write the events from the behavior. Use only the log source's schema fields and placeholder names (EXAMPLE\\alice, C:\\Users\\bob, /home/alice); no two events may be the same.\n3. Check: run `02-detection-translation-agent/.venv/bin/python -m translator check spec \"{{run_dir}}\" --partial` and fix 01-spec/spec.json until it exits 0.\n4. Signal: send_message severity success with the number of attack and benign events."
+    },
+    {
+      "type": "step",
+      "id": "finalize",
+      "agent": "dac-spec",
+      "prompt": "Run folder: {{run_dir}} (relative to the workspace root; run every command from the workspace root). Follow 02-detection-translation-agent/agents/spec/ROLE.md, OUTPUT.md and GUARDRAILS.md; read them first if they are not in your context.\n1. Record the step: `02-detection-translation-agent/.venv/bin/python -m translator record-step \"{{run_dir}}\" --workflow dac-spec --step finalize`.\n2. Task: review the whole spec against the request: every section present, the title and detects match the request, the explanation matches the ATT&CK mapping and the events.\n3. Check: run `02-detection-translation-agent/.venv/bin/python -m translator check spec \"{{run_dir}}\"` and fix the spec until it exits 0, then run `02-detection-translation-agent/.venv/bin/python -m translator check spec \"{{run_dir}}\" --freeze` once.\n4. Signal: send_message severity success with the title, device, techniques, severity, schedule and event counts. Make that summary your final response.",
+      "artifacts": {
+        "spec": "{{run_dir}}/01-spec/spec.json",
+        "attack_check": "{{run_dir}}/01-spec/attack_check.json"
+      }
+    }
+  ]
+}

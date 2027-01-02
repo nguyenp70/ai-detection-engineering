@@ -1,0 +1,51 @@
+{
+  "name": "dac-overlap",
+  "description": "Agent 2: check the spec against project 01's existing rules; ask the user before building a rule that may already exist.",
+  "inputs": {
+    "run_dir": "string"
+  },
+  "modelId": "claude-sonnet-5.6",
+  "steps": [
+    {
+      "type": "step",
+      "id": "gate",
+      "agent": "dac-overlap",
+      "prompt": "Run folder: {{run_dir}} (relative to the workspace root; run every command from the workspace root). Follow 02-detection-translation-agent/agents/overlap/ROLE.md, OUTPUT.md and GUARDRAILS.md; read them first if they are not in your context.\n1. Record the step: `02-detection-translation-agent/.venv/bin/python -m translator record-step \"{{run_dir}}\" --workflow dac-overlap --step gate`.\n2. Task: run `02-detection-translation-agent/.venv/bin/python -m translator check spec \"{{run_dir}}\"`. Do not edit the spec: it is agent 1's frozen artifact.\n3. Check: the command exits 0. If it fails, send_message severity error with the problems and stop.\n4. Signal: send_message severity success saying the spec passes."
+    },
+    {
+      "type": "step",
+      "id": "shortlist",
+      "agent": "dac-overlap",
+      "prompt": "Run folder: {{run_dir}} (relative to the workspace root; run every command from the workspace root). Follow 02-detection-translation-agent/agents/overlap/ROLE.md, OUTPUT.md and GUARDRAILS.md; read them first if they are not in your context.\n1. Record the step: `02-detection-translation-agent/.venv/bin/python -m translator record-step \"{{run_dir}}\" --workflow dac-overlap --step shortlist`.\n2. Task: run `02-detection-translation-agent/.venv/bin/python -m translator shortlist \"{{run_dir}}\"`, then `02-detection-translation-agent/.venv/bin/python -m translator run-events \"{{run_dir}}\"`. They write 02-overlap/shortlist.json and event_hits.json; never edit those files.\n3. Check: both commands exit 0. If either fails, send_message severity error with its output and stop.\n4. Signal: send_message severity success listing the shortlisted rules with their scores and every rule that matched a spec event.",
+      "artifacts": {
+        "shortlist": "{{run_dir}}/02-overlap/shortlist.json",
+        "event_hits": "{{run_dir}}/02-overlap/event_hits.json"
+      }
+    },
+    {
+      "type": "step",
+      "id": "compare",
+      "agent": "dac-overlap",
+      "prompt": "Run folder: {{run_dir}} (relative to the workspace root; run every command from the workspace root). Follow 02-detection-translation-agent/agents/overlap/ROLE.md, OUTPUT.md and GUARDRAILS.md; read them first if they are not in your context.\n1. Record the step: `02-detection-translation-agent/.venv/bin/python -m translator record-step \"{{run_dir}}\" --workflow dac-overlap --step compare`.\n2. Task: read {{run_dir}}/01-spec/spec.json, {{run_dir}}/02-overlap/shortlist.json, {{run_dir}}/02-overlap/event_hits.json and each shortlisted rule in 01-detection-as-code/rules/<rule>.yml. Compare what each rule matches with the spec's detects, log source, fields and events. Write {{run_dir}}/02-overlap/overlap.json (OUTPUT.md): verdict, compared_rules (every shortlisted rule), reasons with evidence, extend_rule and why_not_needed.\n3. Check: run `02-detection-translation-agent/.venv/bin/python -m translator check overlap \"{{run_dir}}\"` and fix overlap.json until it exits 0, then run `02-detection-translation-agent/.venv/bin/python -m translator check overlap \"{{run_dir}}\" --freeze` once.\n4. Signal: send_message severity success with the verdict and one line per reason.",
+      "artifacts": {
+        "overlap": "{{run_dir}}/02-overlap/overlap.json"
+      }
+    },
+    {
+      "type": "step",
+      "id": "decide",
+      "agent": "dac-overlap",
+      "prompt": "Run folder: {{run_dir}} (relative to the workspace root; run every command from the workspace root). Follow 02-detection-translation-agent/agents/overlap/ROLE.md, OUTPUT.md and GUARDRAILS.md; read them first if they are not in your context.\n1. Record the step: `02-detection-translation-agent/.venv/bin/python -m translator record-step \"{{run_dir}}\" --workflow dac-overlap --step decide`.\n2. Task: read {{run_dir}}/02-overlap/overlap.json. If the verdict is new, run `02-detection-translation-agent/.venv/bin/python -m translator decide \"{{run_dir}}\" --proceed yes`. Otherwise send_message severity warning to the user with the verdict, the existing rule or rules that cover the spec (and extend_rule), and the reasons the new rule may not be needed (why_not_needed), and ask: Build this detection anyway? Answer yes or no. Wait for the answer; if it is not a clear yes or no, ask again. Record it verbatim with `02-detection-translation-agent/.venv/bin/python -m translator decide \"{{run_dir}}\" --proceed yes|no --answer '<the answer>'`, choosing yes or no from the answer, with the answer in single quotes and each single quote in it written as '\\''. Never write decision.json by hand.\n3. Check: run `02-detection-translation-agent/.venv/bin/python -m translator check decision \"{{run_dir}}\" --freeze`; fix by recording the decision again only if it fails.\n4. Signal: send_message severity success with the verdict, proceed and the user's answer. proceed no is a success too: the orchestrator stops the pipeline.",
+      "artifacts": {
+        "decision": "{{run_dir}}/02-overlap/decision.json"
+      },
+      "completion": {
+        "fileCheck": {
+          "path": "{{run_dir}}/02-overlap/decision.json",
+          "jsonPath": "recorded",
+          "value": true
+        }
+      }
+    }
+  ]
+}

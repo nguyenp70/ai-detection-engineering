@@ -13,3 +13,11 @@ build/
 # Kiro: publish only the steering rules; anything else (local settings) stays local
 .kiro/*
 !.kiro/steering/
+# ...and the detection pipeline's recipes and custom agents (dac-*). Other recipes, agents and
+# .kiro/settings/ stay local.
+!.kiro/workflows/
+.kiro/workflows/*
+!.kiro/workflows/dac-*.workflow.json
+!.kiro/agents/
+.kiro/agents/*
+!.kiro/agents/dac-*.json
