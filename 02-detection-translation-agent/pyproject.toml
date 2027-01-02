@@ -1,0 +1,15 @@
+[build-system]
+requires = ["setuptools==84.2.1"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "translator"
+version = "0.1.0"
+requires-python = ">=3.12"
+# Dependencies are pinned in requirements.in and hash-locked in requirements.txt. Install the lock
+# first, then `pip install --no-deps --no-build-isolation -e ../01-detection-as-code` and
+# `pip install --no-deps --no-build-isolation -e .` (setuptools comes from the lock).
+dependencies = []
+
+[tool.setuptools.packages.find]
+where = ["src"]

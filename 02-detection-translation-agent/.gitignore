@@ -6,3 +6,4 @@ __pycache__/
 # Raw datasets are large and not ours to redistribute; see docs/data-sources.md
 data/*
 !data/.gitkeep
+test-results/

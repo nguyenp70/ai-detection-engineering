@@ -2,13 +2,17 @@
 # gates (golden files, replay, false-positive gate, pip-audit, secret scan) decide whether it
 # can merge.
 #
-# Project 02 (02-detection-translation-agent) is not listed: CI does not install or test it, so
-# an update pull request for it would pass CI without any of its tests running. Add an entry for
-# /02-detection-translation-agent when CI builds project 02.
+# Project 02 (02-detection-translation-agent) is tested by CI's "Project 02 pipeline tests" job.
+# Its pins shared with project 01 must match (02's tests/test_requirements_lock.py), so an update
+# to one project's shared pin needs the same update in the other.
 version: 2
 updates:
   - package-ecosystem: pip
     directory: /01-detection-as-code
+    schedule:
+      interval: weekly
+  - package-ecosystem: pip
+    directory: /02-detection-translation-agent
     schedule:
       interval: weekly
 

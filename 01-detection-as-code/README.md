@@ -317,7 +317,7 @@ python -m pytest -q
 
 ## CI
 
-[`.github/workflows/ci.yml`](../.github/workflows/ci.yml) runs on every push and pull request, on Python 3.12 with the [hash-pinned lock](#hash-pinned-dependencies) and the project installed as in [Run it](#run-it). Any failing step fails the run. Project 02 is not built.
+[`.github/workflows/ci.yml`](../.github/workflows/ci.yml) runs on every push and pull request, on Python 3.12 with the [hash-pinned lock](#hash-pinned-dependencies) and the project installed as in [Run it](#run-it). Any failing step fails the run. Project 02 has its own job, `Project 02 pipeline tests`, which installs project 02's lock and project 01, runs project 02's tests and is not a required check.
 
 Job `Rules, build and tests`:
 
@@ -435,7 +435,7 @@ A ruleset protects `main`: every change needs a pull request (0 approvals), bran
 - `Secret scan`
 - `Release bundle`
 
-A pull request shows five checks: the four above and `Publish release`, which is always skipped on pull requests and is not required, because it never runs on one. `Release bundle` was added to the required checks after M7, so a pull request whose bundle fails to build cannot merge. `tests/test_workflows.py` fails if a job is renamed.
+A pull request shows six checks: the four above, `Publish release` and `Project 02 pipeline tests`. Neither of the last two is required: `Publish release` never runs on a pull request (it is always skipped there), and project 01's release does not depend on project 02. `Release bundle` was added to the required checks after M7, so a pull request whose bundle fails to build cannot merge. `tests/test_workflows.py` fails if a job is renamed.
 
 ### Run the checks locally
 

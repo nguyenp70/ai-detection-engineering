@@ -4,6 +4,8 @@ Checks: actions pinned to full commit SHAs with a release-tag comment, no
 ``pull_request_target``, no stored secrets, no checkout that keeps credentials, read-only tokens
 except the release and issue jobs, hash-checked installs, the pinned and checksum-verified
 gitleaks download, and the job names that the ruleset's required checks and the README refer to.
+Project 02's CI job ("Project 02 pipeline tests") is checked the same way and must stay out of
+the required checks and the release job's needs.
 """
 from __future__ import annotations
 
@@ -20,7 +22,15 @@ WORKFLOWS_DIR = GITHUB_DIR / "workflows"
 WORKFLOW_FILES = ("ci.yml", "nightly.yml", "secret-scan.yml")
 GITLEAKS_VERSION = "8.30.1"
 PINNED_USES = re.compile(r"^\s*(- )?uses: [\w.-]+/[\w./-]+@[0-9a-f]{40} # v\d")
-CI_JOB_NAMES = {"Rules, build and tests", "Dependency audit", "Secret scan", "Release bundle", "Publish release"}
+# The status checks the protect-main ruleset requires (README, "Required checks").
+REQUIRED_CHECKS = {"Rules, build and tests", "Dependency audit", "Secret scan", "Release bundle"}
+CI_JOB_NAMES = REQUIRED_CHECKS | {"Publish release", "Project 02 pipeline tests"}
+PROJECT_02_JOB = "pipeline"
+# Editable installs of a project after its lock: project 01 itself, or project 01 and 02 in 02's job.
+PROJECT_INSTALL_SUFFIXES = (
+    "--no-deps --no-build-isolation -e .",
+    "--no-deps --no-build-isolation -e ../01-detection-as-code",
+)
 WRITE = "write"
 
 
@@ -78,7 +88,7 @@ def test_requirements_are_installed_with_hash_checking(name: str) -> None:
     locked = [command for command in commands if "-r requirements.txt" in command]
     assert locked and all("--require-hashes" in command for command in locked)
     project = [command for command in commands if command not in locked]
-    assert all(command.endswith("--no-deps --no-build-isolation -e .") for command in project)
+    assert all(command.endswith(PROJECT_INSTALL_SUFFIXES) for command in project)
 
 
 def test_ci_secret_scan_uses_the_verified_gitleaks_release() -> None:
@@ -141,6 +151,15 @@ def test_ci_bundle_dry_run_uploads_the_artifact() -> None:
 
 def test_ci_job_names_match_the_documented_checks() -> None:
     assert {job["name"] for job in load("ci.yml")["jobs"].values()} == CI_JOB_NAMES
+
+
+def test_project_02_job_is_not_a_required_check() -> None:
+    jobs = load("ci.yml")["jobs"]
+    job = jobs[PROJECT_02_JOB]
+    assert job["name"] == "Project 02 pipeline tests"
+    assert job["name"] not in REQUIRED_CHECKS
+    assert PROJECT_02_JOB not in jobs["release"]["needs"]
+    assert WRITE not in (job.get("permissions") or {}).values()
 
 
 def test_nightly_triggers_and_permissions() -> None:
