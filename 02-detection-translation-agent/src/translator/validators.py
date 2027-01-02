@@ -83,7 +83,9 @@ def validation_issues(rule_yaml: str, stem: str, data_dir: Path = DATA_DIR) -> l
         messages = []
         for issue in issues:
             message = f"{type(issue).__name__}: {issue}"
-            for folder in folders:
+            # Longest first: on macOS /var/... is a suffix of /private/var/..., and replacing the
+            # short form first would leave "/private" in the message.
+            for folder in sorted(folders, key=len, reverse=True):
                 message = message.replace(folder, "")
             messages.append(message)
     return messages
