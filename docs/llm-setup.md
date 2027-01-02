@@ -11,7 +11,7 @@ Every LLM step in this repository runs inside Kiro, as a step of one of the four
 | 3 Author | `.kiro/workflows/dac-author.workflow.json` | `.kiro/agents/dac-author.json` | `claude-sonnet-5.5` | Active |
 | 4 Validator | `.kiro/workflows/dac-validate.workflow.json` | `.kiro/agents/dac-validate.json` | `claude-opus-5.5` | Active |
 
-Models come from Kiro's [available models](https://kiro.dev/docs/models/available-models/) page. Haiku and Opus are the latest of their family. For Sonnet, the user chose `claude-sonnet-5.5`, the latest generally available (Active) Sonnet, over the newer `claude-sonnet-5.6`, which is Experimental and a Kiro Excluded Model (no output indemnity, US-only inference). To change a model, change `modelId` in the recipe, `model` in the agent file and `MODEL_PINS` in `02-detection-translation-agent/src/translator/models.py`.
+Models come from Kiro's [available models](https://kiro.dev/docs/models/available-models/) page. Haiku and Opus are the latest of their family. For Sonnet, this project uses `claude-sonnet-5.5`, the latest generally available (Active) Sonnet, over the newer `claude-sonnet-5.6`, which is Experimental and a Kiro Excluded Model (no output indemnity, US-only inference). To change a model, change `modelId` in the recipe, `model` in the agent file and `MODEL_PINS` in `02-detection-translation-agent/src/translator/models.py`.
 
 ## How Kiro picks a step's model
 

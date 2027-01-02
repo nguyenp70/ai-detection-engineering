@@ -9,7 +9,9 @@ Notable changes to this repository, newest first. The format follows [Keep a Cha
 - The two never touch the same file. The generated notes are written to `01-detection-as-code/dist/`, which git ignores, and the release job reads them from the bundle artifact.
 - Dependabot pull requests cannot edit this file. Their dependency bumps are added under their merge date in the next hand-written update.
 
-## [Unreleased]
+## Unreleased
+
+Changes on `main` that are not yet grouped under a merge date. They move under their merge date at the next update of this file.
 
 ### Project 02: detection authoring pipeline
 
