@@ -1,0 +1,19 @@
+{
+  "files": [
+    "rules/proc_creation_rundll32_user_writable_dll.yml",
+    "tests/cases/proc_creation_rundll32_user_writable_dll.yml",
+    "tests/replay.yml"
+  ],
+  "fp_budget": null,
+  "measurement": {
+    "baseline_a_hits": 0,
+    "baseline_b_hits": 0,
+    "baseline_b_hits_by_behavior": {},
+    "missing_recordings": [],
+    "per_recording": {}
+  },
+  "replay": {
+    "technique": "T1218.011",
+    "unit_tested_only": "Proposed by project 02 run 20261231-120000-rundll32-user-writable: the rule has no attack-event hit on the pinned OTRF recordings (attack/benign split), so only its unit cases test it."
+  }
+}

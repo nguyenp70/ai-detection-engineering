@@ -18,12 +18,16 @@ Create a new venv with `uv venv --python 3.12 --seed .venv` (see the root README
 ## Data and secrets
 
 - Use public or synthetic data only. Never use employer detections, data, thresholds or internal tool names.
-- Keep secrets in `.env` (gitignored). Never commit keys. Prompts sent to the API must contain only public rules and synthetic events.
+- Never commit secrets or keys. Requests to the detection pipeline and entries in project 02's `rulebook.md` must contain only public rules and synthetic events.
 - Raw datasets go in each project's `data/` folder, which git ignores.
 
-## Cost
+## LLM work
 
-- LLM calls use Claude Haiku. Every run goes through `BudgetGuard` in project 02. Keep the console spend limit at $10 per month.
+- Agent 1 (spec): `claude-haiku-5.5`.
+- Agents 2 (overlap) and 3 (author): `claude-sonnet-5.6`.
+- Agent 4 (validator): `claude-opus-5.5`.
+
+LLM work runs through Kiro workflows with the per-agent models above; requests and the rulebook must contain only public or synthetic content.
 
 ## Working style
 

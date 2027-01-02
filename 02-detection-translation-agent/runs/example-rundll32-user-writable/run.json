@@ -1,0 +1,23 @@
+{
+  "created": "2026-12-31T12:00:00+00:00",
+  "frozen": {
+    "01-spec/attack_check.json": "a302939efc2fcc4758f9d0b829be29ee66eb22b83ff94c4b2383f5feb499b9d6",
+    "01-spec/spec.json": "f9db51d9025e8c1d01ca3929ee0aa816eea06b5b76aaeff79b575a47f996dce7",
+    "02-overlap/decision.json": "4935fc048009b3662cacf2752972fa71803470bb62da88eea313f851b7ff6031",
+    "02-overlap/event_hits.json": "eb7da6d52da9440a6f6a42fce8e4d727ccfd2dbc3a6c2061fcb7488428071bb9",
+    "02-overlap/overlap.json": "fdee8fc0f1d23c475c295dae0bdebd27b12c9b8705b57b6241b5c09841c999a3",
+    "02-overlap/shortlist.json": "4f4ebc8503d97d68aada64afb80ad84a3e850192db3590f513454849fc75e437",
+    "03-author/candidate.yml": "3850c57234fe7d9d2d6ae3f98bcc6e2f6cd199dd31708e99cef0df14725edbba",
+    "03-author/notes.json": "09f8df85f2dfa90174a62d505e59bbc6f881b384a31b6f4f54ac860ccd059bf1",
+    "03-author/rulebook.md": "edda3c34cd478f4624b8f48a7a5e09ecd0f7927c7b88cd6c009c90fe10a7c527",
+    "03-author/scaffold.yml": "b080e94683ea5c206b8599f9b1455f6c4b3b45cf59593f89df04a466019ffc61",
+    "03-author/sigma_rule.md": "81d9ab17f002786db513c34b774cb300a2d65648024295b06efd11bf2973a218"
+  },
+  "request_file": "request.md",
+  "run_id": "20261231-120000-rundll32-user-writable",
+  "schema_version": 1,
+  "source_language": null,
+  "source_rule_file": null,
+  "status": "initialized",
+  "steps": []
+}

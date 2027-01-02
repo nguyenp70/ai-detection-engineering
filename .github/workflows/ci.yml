@@ -1,4 +1,5 @@
-# CI for project 01 (01-detection-as-code). Project 02 is not built here.
+# CI for project 01 (01-detection-as-code) and, in its own job, project 02
+# (02-detection-translation-agent).
 # Third-party actions are pinned to full commit SHAs; the comment gives the release tag.
 name: CI
 
@@ -136,6 +137,75 @@ jobs:
       # Audits the packages installed in this environment, which are exactly the lock's.
       - name: pip-audit
         run: pip-audit --strict
+
+  # Project 02's pipeline code and tests. It runs project 01's code, so it installs project 01
+  # editable into the same environment and fetches the same pinned data. Not a required check
+  # and not needed by `release`: project 01's release does not depend on it.
+  pipeline:
+    name: Project 02 pipeline tests
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    defaults:
+      run:
+        working-directory: 02-detection-translation-agent
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version-file: 02-detection-translation-agent/.python-version
+          cache: pip
+          cache-dependency-path: 02-detection-translation-agent/requirements.txt
+
+      # requirements.txt is project 02's hash-pinned lock (see requirements.in).
+      - name: Install the hash-locked requirements
+        run: |
+          python -m pip install --require-hashes -r requirements.txt
+          python -m pip check
+
+      # Before the editable installs, which are not on PyPI and so cannot be audited.
+      - name: pip-audit
+        run: pip-audit --strict
+
+      - name: Install project 01 and project 02
+        run: |
+          python -m pip install --no-deps --no-build-isolation -e ../01-detection-as-code
+          python -m pip install --no-deps --no-build-isolation -e .
+
+      - name: Restore cached OTRF recordings
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: 01-detection-as-code/data/*.zip
+          key: otrf-zips-${{ hashFiles('01-detection-as-code/tests/replay.yml') }}
+
+      - name: Restore cached ATT&CK bundle
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: 01-detection-as-code/data/enterprise-attack-*.json
+          key: attack-stix-${{ hashFiles('01-detection-as-code/tests/attack_stix.yml') }}
+
+      - name: Download and verify the OTRF recordings and the ATT&CK bundle
+        run: python ../01-detection-as-code/scripts/fetch_datasets.py
+
+      - name: Run pytest
+        run: python -m pytest -q -rs --junitxml=test-results/pytest.xml
+
+      # Tests that need the ATT&CK bundle or the recordings skip without them; in CI they are
+      # downloaded, so any skipped test means a check did not run.
+      - name: Fail if any test was skipped
+        shell: python
+        run: |
+          import sys
+          import xml.etree.ElementTree as ET
+
+          suite = ET.parse("test-results/pytest.xml").getroot().find("testsuite")
+          counts = {key: int(suite.get(key)) for key in ("tests", "failures", "errors", "skipped")}
+          print("::notice title=pytest counts::" + ", ".join(f"{key}={value}" for key, value in counts.items()))
+          if counts["tests"] == 0 or counts["skipped"] > 0:
+              print(f"::error title=Skipped tests::{counts['skipped']} of {counts['tests']} tests skipped")
+              sys.exit(1)
 
   # The official gitleaks release, checksum-verified, on the commits the push or pull request
   # adds, including merge commits and the commits they bring in. The commit range comes from

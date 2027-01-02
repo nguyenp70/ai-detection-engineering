@@ -1,0 +1,50 @@
+{
+  "name": "dac-validate",
+  "description": "Agent 4: run the candidate through project 01's gates, tighten and backtest it in at most 2 loops, then apply it to project 01.",
+  "inputs": {
+    "run_dir": "string"
+  },
+  "modelId": "claude-opus-5.5",
+  "steps": [
+    {
+      "type": "step",
+      "id": "gate",
+      "agent": "dac-validate",
+      "prompt": "Run folder: {{run_dir}} (relative to the workspace root; run every command from the workspace root). Follow 02-detection-translation-agent/agents/validator/ROLE.md, OUTPUT.md and GUARDRAILS.md; read them first if they are not in your context.\n1. Record the step: `02-detection-translation-agent/.venv/bin/python -m translator record-step \"{{run_dir}}\" --workflow dac-validate --step gate`.\n2. Task: run `02-detection-translation-agent/.venv/bin/python -m translator check candidate \"{{run_dir}}\" --source author`; then run `02-detection-translation-agent/.venv/bin/python -m translator prepare-validate \"{{run_dir}}\"`. If prepare-validate says the stage already exists, go on.\n3. Check: both commands exit 0 (prepare-validate may report already exists), and `02-detection-translation-agent/.venv/bin/python -m translator check candidate \"{{run_dir}}\" --source validate` exits 0. Otherwise send_message severity error with the problems and stop.\n4. Signal: send_message severity success saying the validate stage is prepared.",
+      "artifacts": {
+        "validate_candidate": "{{run_dir}}/04-validate/candidate.yml",
+        "status": "{{run_dir}}/04-validate/status.json"
+      }
+    },
+    {
+      "type": "repeat",
+      "id": "validate-loop",
+      "maxIterations": 2,
+      "onMaxIterations": "continue",
+      "stopCondition": {
+        "fileCheck": {
+          "path": "{{run_dir}}/04-validate/status.json",
+          "jsonPath": "passed",
+          "value": true
+        }
+      },
+      "steps": [
+        {
+          "type": "step",
+          "id": "run-and-tighten",
+          "agent": "dac-validate",
+          "prompt": "Run folder: {{run_dir}} (relative to the workspace root; run every command from the workspace root). Follow 02-detection-translation-agent/agents/validator/ROLE.md, OUTPUT.md and GUARDRAILS.md; read them first if they are not in your context.\n1. Record the step: `02-detection-translation-agent/.venv/bin/python -m translator record-step \"{{run_dir}}\" --workflow dac-validate --step run-and-tighten`.\n2. Task: run `02-detection-translation-agent/.venv/bin/python -m translator harness \"{{run_dir}}\"` and read the newest {{run_dir}}/04-validate/attempt-<n>/gates.json and its logs. If every gate passed, go to 4. Otherwise fix the first failing gate within GUARDRAILS.md: tighten, fix or clean up {{run_dir}}/04-validate/candidate.yml; add events only through 04-validate/added_events.yml; add a false positive reason only in 04-validate/fp_reasons.json, naming the benign behavior. Then run the harness once more. At most 2 harness runs in this step. If the harness refuses to run (attempt cap, or a frozen artifact changed), send_message severity error with its output and stop.\n3. Check: before the second harness run, run `02-detection-translation-agent/.venv/bin/python -m translator check candidate \"{{run_dir}}\" --source validate` and fix until it exits 0. status.json is written by the harness; never edit it.\n4. Signal: send_message severity success with the attempt numbers, the gates that passed or failed, and each change you made and why. Signal success even when the harness still fails: status.json decides whether the loop runs again."
+        }
+      ]
+    },
+    {
+      "type": "step",
+      "id": "finish",
+      "agent": "dac-validate",
+      "prompt": "Run folder: {{run_dir}} (relative to the workspace root; run every command from the workspace root). Follow 02-detection-translation-agent/agents/validator/ROLE.md, OUTPUT.md and GUARDRAILS.md; read them first if they are not in your context.\n1. Record the step: `02-detection-translation-agent/.venv/bin/python -m translator record-step \"{{run_dir}}\" --workflow dac-validate --step finish`.\n2. Task: read {{run_dir}}/04-validate/status.json. If passed is true: run `02-detection-translation-agent/.venv/bin/python -m translator apply \"{{run_dir}}\"`, then `cd 01-detection-as-code && .venv/bin/python -m pytest -q -rs`, then `02-detection-translation-agent/.venv/bin/python -m translator report \"{{run_dir}}\"`. If passed is false: run `02-detection-translation-agent/.venv/bin/python -m translator report \"{{run_dir}}\"`, then send_message severity error with the failing gates from status.json and the detail of each from the latest gates.json, and stop.\n3. Check: apply exits 0 and project 01's tests all pass with none skipped. If either fails, run the report, leave every file as it is (no git), and send_message severity error with the output.\n4. Signal: send_message severity success with the files listed in {{run_dir}}/04-validate/applied.json, the test count and the report path. Make that summary your final response.",
+      "artifacts": {
+        "report": "{{run_dir}}/04-validate/report.md"
+      }
+    }
+  ]
+}

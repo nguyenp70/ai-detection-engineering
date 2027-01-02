@@ -45,6 +45,11 @@ def _run(tmp_path: Path, *args: str) -> tuple[dict[str, Any], str, str]:
 def _check_shape(report: dict[str, Any], measured_a: bool) -> None:
     assert [rule["rule"] for rule in report["rules"]] == RULE_STEMS
     for rule in report["rules"]:
+        if rule["logsource"].startswith("linux_"):
+            # Linux rules are not measured: both baselines hold only Windows events.
+            assert rule["baseline_b_hits"] is None and rule["baseline_a_hits"] is None and rule["attack_hits"] is None
+            assert rule["baseline_b_hits_by_behavior"] == {}
+            continue
         assert isinstance(rule["baseline_b_hits"], int)
         assert sum(rule["baseline_b_hits_by_behavior"].values()) == rule["baseline_b_hits"]
         if measured_a:

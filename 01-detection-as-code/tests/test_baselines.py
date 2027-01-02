@@ -14,10 +14,12 @@ from typing import Any
 import duckdb
 import pytest
 import yaml
+from sigma.rule import SigmaRule
 
 from dac.baselines import attack_process_guids, create_benign_table
 from dac.compile import compile_rule_file
 from dac.datasets import DATA_DIR, load_otrf_dataset
+from dac.events import is_linux
 from dac.pipelines import SYSMON_CHANNEL, otrf_pipeline
 
 TESTS_DIR = Path(__file__).resolve().parent
@@ -139,6 +141,9 @@ def test_split_agrees_with_replay_expectations(dataset: str) -> None:
     """Expected attack hits fall on attack events; lab housekeeping hits fall on benign ones."""
     connection = _split_recording(dataset)
     for rule_path in RULE_FILES:
+        # The OTRF recordings hold only Windows events, so Linux rules are not replayed.
+        if is_linux(SigmaRule.from_yaml(rule_path.read_text(encoding="utf-8")).logsource):
+            continue
         entry = REPLAY["rules"][rule_path.stem].get("replay", {}).get(dataset, {})
         expected = entry.get("hits", 0)
         housekeeping = entry.get("lab_housekeeping", False)

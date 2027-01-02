@@ -1,0 +1,84 @@
+{
+  "rules": [
+    {
+      "attack": [],
+      "benign": [],
+      "matches_all_attack": false,
+      "rule": "proc_creation_certutil_download_decode"
+    },
+    {
+      "attack": [],
+      "benign": [],
+      "matches_all_attack": false,
+      "rule": "proc_creation_comsvcs_minidump"
+    },
+    {
+      "attack": [],
+      "benign": [],
+      "matches_all_attack": false,
+      "rule": "proc_creation_mshta_remote_or_inline_script"
+    },
+    {
+      "attack": [],
+      "benign": [],
+      "matches_all_attack": false,
+      "rule": "proc_creation_net_domain_account_discovery"
+    },
+    {
+      "attack": [],
+      "benign": [],
+      "matches_all_attack": false,
+      "rule": "proc_creation_net_group_member_add"
+    },
+    {
+      "attack": [],
+      "benign": [],
+      "matches_all_attack": false,
+      "rule": "proc_creation_net_user_add"
+    },
+    {
+      "attack": [],
+      "benign": [],
+      "matches_all_attack": false,
+      "rule": "proc_creation_office_spawn_script_host"
+    },
+    {
+      "attack": [],
+      "benign": [],
+      "matches_all_attack": false,
+      "rule": "proc_creation_powershell_encoded_command"
+    },
+    {
+      "attack": [],
+      "benign": [],
+      "matches_all_attack": false,
+      "rule": "proc_creation_reg_save_credential_hives"
+    },
+    {
+      "attack": [],
+      "benign": [],
+      "matches_all_attack": false,
+      "rule": "proc_creation_schtasks_create_suspicious"
+    },
+    {
+      "attack": [],
+      "benign": [],
+      "matches_all_attack": false,
+      "rule": "proc_creation_wevtutil_clear_log"
+    },
+    {
+      "attack": [],
+      "benign": [],
+      "matches_all_attack": false,
+      "rule": "proc_creation_whoami_privilege_discovery"
+    },
+    {
+      "attack": [],
+      "benign": [],
+      "matches_all_attack": false,
+      "rule": "proc_creation_wmic_process_create"
+    }
+  ],
+  "schema_key": "process_creation",
+  "schema_version": 1
+}

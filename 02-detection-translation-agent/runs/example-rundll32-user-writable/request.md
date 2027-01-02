@@ -1,0 +1,1 @@
+Alert when rundll32 loads a DLL from a user-writable folder (synthetic dry-run request).

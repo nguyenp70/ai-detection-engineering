@@ -145,7 +145,7 @@ def test_stable_stays(tmp_path: Path) -> None:
 def test_no_history_proposes_nothing(tmp_path: Path) -> None:
     rules = copy_rules(tmp_path, {rule.stem: "experimental" for rule in RULES_DIR.glob("*.yml")})
     proposals = promote.evaluate(rules, REPLAY, runs(), FakeGit())
-    assert len(proposals) == 16
+    assert len(proposals) == len(list(RULES_DIR.glob("*.yml")))
     assert all(proposal.target is None and proposal.clean_runs == 0 for proposal in proposals)
 
 

@@ -10,9 +10,11 @@ from pathlib import Path
 
 import duckdb
 import pytest
+from sigma.rule import SigmaRule
 
 from dac.compile import compile_rule_file
 from dac.datasets import OTRF_REG_DUMP_SAM, load_otrf_dataset
+from dac.events import is_linux
 from dac.pipelines import OTRF_LOGSOURCES, otrf_pipeline
 from dac.runner import run_query
 
@@ -23,7 +25,12 @@ pytestmark = pytest.mark.skipif(
 Dataset = tuple[duckdb.DuckDBPyConnection, list[str]]
 
 RULES_DIR = Path(__file__).resolve().parent.parent / "rules"
-RULE_FILES = sorted(RULES_DIR.glob("*.yml"))
+# The OTRF recordings hold only Windows events, so Linux rules are not run on them.
+RULE_FILES = [
+    path
+    for path in sorted(RULES_DIR.glob("*.yml"))
+    if not is_linux(SigmaRule.from_yaml(path.read_text(encoding="utf-8")).logsource)
+]
 
 
 @pytest.fixture(scope="module")

@@ -1,0 +1,48 @@
+title: Shell Running a Script Piped From Curl or Wget
+id: c1a1defe-3844-482a-b5ea-cc432b9e3a73
+status: experimental
+description: >
+  Detects a Linux shell (sh, bash, dash or zsh) whose command line downloads a script with curl
+  or wget and pipes it straight into sh or bash. The downloaded code runs without being written
+  to disk, so nothing is left to scan, which is why attackers use it to stage tools after
+  initial access (Command and Scripting Interpreter: Unix Shell). Synthetic example written by
+  the project 02 dry run.
+references:
+  - https://attack.mitre.org/techniques/T1059/004/
+author: Phillip Nguyen (AI-assisted, project 02 pipeline)
+date: 2026-12-31
+tags:
+  - attack.execution
+  - attack.t1059.004
+logsource:
+  category: process_creation
+  product: linux
+detection:
+  selection_shell:
+    Image|endswith:
+      - '/sh'
+      - '/bash'
+      - '/dash'
+      - '/zsh'
+  selection_fetch:
+    CommandLine|contains:
+      - 'curl '
+      - 'wget '
+  selection_pipe:
+    CommandLine|contains:
+      - '| sh'
+      - '|sh'
+      - '| bash'
+      - '|bash'
+  condition: all of selection_*
+falsepositives:
+  - Administrators following an install guide that pipes a vendor's installer script into a shell.
+level: medium
+operational:
+  schedule:
+    interval_minutes: 30
+    lookback_minutes: 35
+  expected_volume:
+    alerts_per_day_min: 0
+    alerts_per_day_max: 2
+    basis: Piping downloads into a shell is rare on servers; an administrator installing software occasionally does it.

@@ -13,6 +13,7 @@ rules, the recordings in ``data/`` and the generator seed, so two runs give iden
   hits. Hits on benign events of the recordings are the baseline A hits. The split must
   agree with ``tests/replay.yml``, otherwise the script stops with an error.
 * Tuning: each ``reports/tuning/<rule>.before.yml`` is measured next to ``rules/<rule>.yml``.
+* Linux rules are not measured: both baselines and the recordings hold only Windows events.
 
 Method and limits of both baselines: ``reports/benign_baselines.md``.
 """
@@ -42,7 +43,7 @@ from dac import benign  # noqa: E402
 from dac.baselines import Split, create_benign_table  # noqa: E402
 from dac.compile import compile_rule_file  # noqa: E402
 from dac.datasets import load_otrf_dataset  # noqa: E402
-from dac.events import schema_key  # noqa: E402
+from dac.events import is_linux, schema_key  # noqa: E402
 from dac.pipelines import OTRF_LOGSOURCES, otrf_pipeline  # noqa: E402
 
 logger = logging.getLogger("fp_report")
@@ -175,7 +176,18 @@ def measure_rule(
     synthetic: duckdb.DuckDBPyConnection,
     recordings: list[Recording],
 ) -> dict[str, Any]:
-    """Every number the report shows for one rule file."""
+    """Every number the report shows for one rule file. None means not measured."""
+    if is_linux(_load_rule(rule_path).logsource):
+        # Both baselines and the replay recordings are Windows data, so a Linux rule has
+        # nothing to be measured on, and no replay split to check.
+        return {
+            "baseline_b_hits": None,
+            "baseline_b_hits_by_behavior": {},
+            "baseline_a_hits": None,
+            "attack_hits": None,
+            "precision": None,
+            "per_recording": {},
+        }
     by_behavior = synthetic_hits(synthetic, rule_path)
     result: dict[str, Any] = {
         "baseline_b_hits": sum(by_behavior.values()),
@@ -250,7 +262,10 @@ def build_report(seed: int, fleet: benign.Fleet, data_dir: Path, benign_dir: Pat
     measured_a = bool(recordings)
     attack_total = sum(rule["attack_hits"] or 0 for rule in rules)
     a_total = sum(rule["baseline_a_hits"] or 0 for rule in rules)
-    noisiest = max(rules, key=lambda rule: ((rule["baseline_a_hits"] or 0) + rule["baseline_b_hits"], rule["rule"]))
+    b_total = sum(rule["baseline_b_hits"] or 0 for rule in rules)
+    noisiest = max(
+        rules, key=lambda rule: ((rule["baseline_a_hits"] or 0) + (rule["baseline_b_hits"] or 0), rule["rule"])
+    )
     return {
         "generated_by": "python scripts/fp_report.py",
         "baseline_a": {
@@ -282,7 +297,7 @@ def build_report(seed: int, fleet: benign.Fleet, data_dir: Path, benign_dir: Pat
         "rules": rules,
         "totals": {
             "baseline_a_hits": a_total if measured_a else None,
-            "baseline_b_hits": sum(rule["baseline_b_hits"] for rule in rules),
+            "baseline_b_hits": b_total,
             "attack_hits": attack_total if measured_a else None,
             "precision": _precision(attack_total, a_total) if measured_a else None,
         },
@@ -352,7 +367,7 @@ def render_markdown(report: dict[str, Any], command: str) -> str:
             rule["level"],
             rule["logsource"],
             _number(rule["baseline_a_hits"]),
-            rule["baseline_b_hits"],
+            _number(rule["baseline_b_hits"]),
             _number(rule["attack_hits"]),
             _precision_text(rule),
         ]
@@ -441,7 +456,7 @@ def render_markdown(report: dict[str, Any], command: str) -> str:
         lines += _table(
             ["Measure", "Before", "After", "Change"],
             [
-                ["B: benign hits", before["baseline_b_hits"], after["baseline_b_hits"], _change(before["baseline_b_hits"], after["baseline_b_hits"])],
+                ["B: benign hits", _number(before["baseline_b_hits"]), _number(after["baseline_b_hits"]), _change(before["baseline_b_hits"], after["baseline_b_hits"])],
                 ["A: benign hits", _number(before["baseline_a_hits"]), _number(after["baseline_a_hits"]), _change(before["baseline_a_hits"], after["baseline_a_hits"])],
                 ["Attack hits (replay)", _number(before["attack_hits"]), _number(after["attack_hits"]), _change(before["attack_hits"], after["attack_hits"])],
                 ["Precision on attack data", _precision_text(before), _precision_text(after), ""],

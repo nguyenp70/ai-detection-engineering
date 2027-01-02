@@ -53,7 +53,7 @@ def fresh_build(tmp_path_factory: pytest.TempPathFactory) -> Path:
 def test_build_writes_every_target_for_every_rule(fresh_build: Path, target: Target) -> None:
     files = sorted((fresh_build / target.subdir).glob(f"*{target.extension}"))
     assert [path.stem for path in files] == [path.stem for path in RULE_PATHS]
-    assert len(files) == 16
+    assert len(files) == len(RULE_PATHS)
     assert all(path.read_text(encoding="utf-8").strip() for path in files)
 
 
@@ -153,7 +153,7 @@ def run_cli(*args: str) -> subprocess.CompletedProcess[str]:
 def test_cli_build_runs(tmp_path: Path) -> None:
     result = run_cli("--out-dir", str(tmp_path))
     assert result.returncode == 0, result.stderr
-    assert len(relative_files(tmp_path)) == 48
+    assert len(relative_files(tmp_path)) == len(TARGETS) * len(RULE_PATHS)
 
 
 def test_cli_build_fails_on_missing_rules_dir(tmp_path: Path) -> None:

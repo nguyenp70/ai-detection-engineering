@@ -1,0 +1,110 @@
+{
+  "attack": {
+    "tactics": [
+      "stealth"
+    ],
+    "techniques": [
+      "T1218.011"
+    ]
+  },
+  "detects": "rundll32.exe loading a DLL from a user-writable folder (a user profile's AppData or Downloads folder, or C:\\Users\\Public).",
+  "device": {
+    "os": "windows"
+  },
+  "explanation": "Rundll32.exe is a signed Windows binary that loads a DLL and calls one of its exported functions. Attackers use it to run a malicious DLL under a trusted process name, which is why ATT&CK lists it as System Binary Proxy Execution: Rundll32 (T1218.011). Legitimate DLLs that rundll32 loads almost always live under C:\\Windows or C:\\Program Files, which standard users cannot write to. A DLL in a user profile's AppData or Downloads folder, or in C:\\Users\\Public, can be dropped by any process running as that user, so rundll32 loading one is a strong sign of a payload. The rule matches rundll32 by image path or by the original file name from the PE header, so renaming the binary does not hide it, and looks for those folders on the command line. Some per-user installers do run DLLs from AppData; those are the expected false positives and should be reviewed and excluded by path when seen.",
+  "fields": [
+    "Image",
+    "OriginalFileName",
+    "CommandLine",
+    "ParentImage",
+    "User"
+  ],
+  "input_kind": "request",
+  "logsource": {
+    "category": "process_creation",
+    "product": "windows"
+  },
+  "operational": {
+    "expected_volume": {
+      "alerts_per_day_max": 3,
+      "alerts_per_day_min": 0,
+      "basis": "Rundll32 loading DLLs from user folders is rare on managed workstations; a few per-user installers do it."
+    },
+    "schedule": {
+      "interval_minutes": 15,
+      "lookback_minutes": 20,
+      "rationale": "Proxy execution usually precedes further payload activity, so alerts should arrive within minutes; the 5-minute overlap covers ingestion delay."
+    },
+    "severity": "high"
+  },
+  "run_id": "example-rundll32-user-writable",
+  "scenarios": {
+    "attack": [
+      {
+        "description": "A DLL dropped in the user's AppData\\Local\\Temp folder run through rundll32 from a script host.",
+        "event": {
+          "CommandLine": "rundll32.exe C:\\Users\\alice\\AppData\\Local\\Temp\\update.dll,DllRegisterServer",
+          "Image": "C:\\Windows\\System32\\rundll32.exe",
+          "OriginalFileName": "RUNDLL32.EXE",
+          "ParentImage": "C:\\Windows\\System32\\wscript.exe",
+          "User": "EXAMPLE\\alice"
+        }
+      },
+      {
+        "description": "A renamed copy of rundll32 loading a DLL from C:\\Users\\Public.",
+        "event": {
+          "CommandLine": "svchelper.exe C:\\Users\\Public\\lib.dll,Start",
+          "Image": "C:\\Users\\Public\\svchelper.exe",
+          "OriginalFileName": "RUNDLL32.EXE",
+          "ParentImage": "C:\\Windows\\System32\\cmd.exe",
+          "User": "EXAMPLE\\bob"
+        }
+      },
+      {
+        "description": "A DLL downloaded into the user's Downloads folder loaded by rundll32 from Explorer.",
+        "event": {
+          "CommandLine": "\"C:\\Windows\\SysWOW64\\rundll32.exe\" \"C:\\Users\\carol\\Downloads\\invoice.dll\",#1",
+          "Image": "C:\\Windows\\SysWOW64\\rundll32.exe",
+          "OriginalFileName": "RUNDLL32.EXE",
+          "ParentImage": "C:\\Windows\\explorer.exe",
+          "User": "EXAMPLE\\carol"
+        }
+      }
+    ],
+    "benign": [
+      {
+        "description": "The Control Panel opening an applet from System32.",
+        "event": {
+          "CommandLine": "rundll32.exe C:\\Windows\\System32\\shell32.dll,Control_RunDLL desk.cpl",
+          "Image": "C:\\Windows\\System32\\rundll32.exe",
+          "OriginalFileName": "RUNDLL32.EXE",
+          "ParentImage": "C:\\Windows\\explorer.exe",
+          "User": "EXAMPLE\\alice"
+        }
+      },
+      {
+        "description": "A vendor DLL under Program Files run through rundll32.",
+        "event": {
+          "CommandLine": "rundll32.exe \"C:\\Program Files\\Contoso\\helper.dll\",Setup",
+          "Image": "C:\\Windows\\System32\\rundll32.exe",
+          "OriginalFileName": "RUNDLL32.EXE",
+          "ParentImage": "C:\\Program Files\\Contoso\\setup.exe",
+          "User": "EXAMPLE\\bob"
+        }
+      },
+      {
+        "description": "Another program opening a file from the user's Downloads folder.",
+        "event": {
+          "CommandLine": "notepad.exe C:\\Users\\carol\\Downloads\\readme.txt",
+          "Image": "C:\\Windows\\System32\\notepad.exe",
+          "OriginalFileName": "NOTEPAD.EXE",
+          "ParentImage": "C:\\Windows\\explorer.exe",
+          "User": "EXAMPLE\\carol"
+        }
+      }
+    ]
+  },
+  "schema_version": 1,
+  "source_language": null,
+  "title": "Rundll32 Loading a DLL From a User-Writable Folder"
+}

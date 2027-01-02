@@ -1,0 +1,9 @@
+{
+  "attack_version": "20.1",
+  "tactics": [
+    "stealth"
+  ],
+  "techniques": {
+    "T1218.011": "Rundll32"
+  }
+}

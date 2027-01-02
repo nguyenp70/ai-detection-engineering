@@ -11,9 +11,11 @@ from pathlib import Path
 import duckdb
 import pytest
 from sigma.exceptions import SigmaTransformationError
+from sigma.rule import SigmaRule
 
 from dac.compile import compile_rule_file, compile_rule_text
 from dac.datasets import load_otrf_dataset
+from dac.events import is_linux
 from dac.pipelines import SYSMON_CHANNEL, otrf_pipeline
 from dac.runner import run_query
 
@@ -132,7 +134,15 @@ def test_loader_adds_missing_columns_as_null(tmp_path: Path) -> None:
     assert connection.execute('SELECT "Image" FROM events').fetchall() == [(None,)]
 
 
-@pytest.mark.parametrize("rule_path", RULE_FILES, ids=lambda p: p.stem)
+# The OTRF table holds only Windows events, so Linux rules are not run on it.
+WINDOWS_RULE_FILES = [
+    path
+    for path in RULE_FILES
+    if not is_linux(SigmaRule.from_yaml(path.read_text(encoding="utf-8")).logsource)
+]
+
+
+@pytest.mark.parametrize("rule_path", WINDOWS_RULE_FILES, ids=lambda p: p.stem)
 def test_rule_matches_only_its_log_source_events(
     rule_path: Path, otrf_table: duckdb.DuckDBPyConnection
 ) -> None:

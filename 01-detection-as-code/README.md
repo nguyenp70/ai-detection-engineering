@@ -120,7 +120,7 @@ Every number below comes from a committed generated report or from a command run
 | Rules with a replay of their attack | 11 of 16 | Rules with a `tests/replay.yml` entry not marked `lab_housekeeping`. Of the other 5, 4 have no public recording (certutil, net group member add, Office spawning a script host, wevtutil), and `win_security_audit_log_cleared` has only lab-housekeeping hits. | [tests/replay.yml](tests/replay.yml) |
 | Replay pass rate | 224 of 224 checks pass | `test_replay_hit_count` asserts the exact hit count of every rule on every recording (16 rules × 14 recordings): 16 checks expect the hand-counted attack hits, 4 expect the lab's log clears, and 204 expect 0. Data: 14 OTRF recordings, 28,063 events. `python -m pytest -q tests/test_replay.py -k test_replay_hit_count`: 224 passed. | [tests/replay.yml](tests/replay.yml), [schema.md](reports/schema.md) |
 | Unit cases | 88 positive and 74 negative events, all passing | Synthetic events written for each rule in `tests/cases/`, run through the compiled DuckDB SQL. | `tests/cases/` |
-| Test suite | 642 passed; without the downloaded data, 349 passed and 293 skipped | `python -m pytest -q` with all 14 recordings and the ATT&CK bundle in `data/`, then with them moved aside. | local runs |
+| Test suite | 695 passed; without the downloaded data, 402 passed and 293 skipped | `python -m pytest -q` with all 14 recordings and the ATT&CK bundle in `data/`, then on a copy of the tracked files with an empty `data/`. | local runs |
 | False positives, baseline A | 4 hits, all `win_security_audit_log_cleared`; 0 for the other 15 rules | Hits on the 24,924 non-attack events of the 14 OTRF recordings. The 4 hits are the lab clearing the Security log before recording. | [fp_report.md](reports/fp_report.md) |
 | False positives, baseline B | 788 hits over 15 rules; the noisiest is `proc_access_lsass_memory_read` with 221 | Hits on 45,954 synthetic events (seed 1337, 40 workstations and 5 servers, 5 days). The generator and its rates were written by this project. | [fp_report.md](reports/fp_report.md), [benign_baselines.md](reports/benign_baselines.md) |
 | Precision on attack data | 0.85 (23 of 27 hits) | Hits on attack events over all hits on the 14 recordings. Each of the 11 rules with attack hits scores 1.00; the log-clear rule scores 0.00 (0 of 4). | [fp_report.md](reports/fp_report.md) |
@@ -138,7 +138,7 @@ Every number below comes from a committed generated report or from a command run
 - **Residual risks of the whoami filter.** The filter cannot check that the share's host is a domain controller, so an attacker can host a share named `NETLOGON` and run whoami from a script on it. Parent-process spoofing can fake the `cmd.exe` parent. A quoted path such as `"\\host\NETLOGON\a.cmd x.bat"` counts as one script path and is still excluded. The rule is level `low`, and [benign_baselines.md](reports/benign_baselines.md#tuning-proc_creation_whoami_privilege_discovery) explains the trade-off.
 - **Shadow-runs show reproducibility only.** All 16 rules reached `test` after 8 clean scheduled nightly runs (2026-12-22 to 2026-12-29), and none is `stable` yet. A shadow-run replays the same pinned data every night, so it shows reproducibility, not behavior on new traffic.
 - **No human approval is enforced.** The ruleset on `main` requires a pull request and the four checks, with 0 approving reviews, because the repository has one maintainer. [pipeline-design.md](../docs/pipeline-design.md) asks for human approval; the M6 branch-protection box is ticked with this note, and the human step is the maintainer's merge.
-- **No AI review step yet.** M8 is not built, so stage 7 of the pipeline design does not run.
+- **Linux rules are unit-tested only.** A Linux rule is never replayed and not measured on either false-positive baseline, because the pinned recordings and the synthetic generator hold only Windows events (see [Linux rules](#linux-rules)).
 
 ## Lessons learned
 
@@ -149,8 +149,7 @@ Every number below comes from a committed generated report or from a command run
 
 ## Next steps
 
-- **M8, AI review in CI:** waiting on project 03, the detection review agent. The job would install the reviewer from a pinned git ref, run it on changed rules, turn its suggested events into test cases, and fail only on findings a test confirms.
-- **Project 08, AI detection-authoring pipeline** ([roadmap](../docs/roadmap.md#08-ai-detection-authoring-pipeline-planned-not-started)): agents draft a rule and its tests from a plain-text request and run them through this project's gates before a human sees a pull request.
+- **Project 02, AI detection-authoring pipeline** ([project 02 README](../02-detection-translation-agent/README.md)): four Kiro agents draft a rule and its tests from a plain-text request and run them through this project's gates before a human sees a pull request.
 - Promote the 11 replay-tested rules to `stable` after 7 more clean scheduled nightly runs, counted after the status edit merges. The other five (certutil, net_group_member_add, office_spawn_script_host, wevtutil_clear_log, win_security_audit_log_cleared) are capped at `test` because they are not replay-tested on attack data.
 - Find or record public telemetry for the four unit-tested-only rules.
 - Run the Elastic queries in a local Elastic container, as [pipeline-design.md](../docs/pipeline-design.md#continuous-delivery-without-a-real-siem) lists for later.
@@ -166,9 +165,8 @@ Every number below comes from a committed generated report or from a command run
 6. Multi-backend output: the same rules built for Splunk SPL and Elastic as well as DuckDB SQL, with golden-file tests.
 7. A GitHub Actions CI pipeline with fail-closed gates: rule validation, compile check, unit tests, replay tests, false-positive budget, and supply-chain checks. See [../docs/pipeline-design.md](../docs/pipeline-design.md).
 8. A CD stage: versioned rule bundle, GitHub Release with checksums, rule status lifecycle (experimental, test, stable), and a nightly replay and drift check.
-9. An AI review step wired into CI that calls the detection review agent from project 03.
-10. An ATT&CK coverage matrix (Navigator layer JSON plus a markdown table).
-11. A README write-up with architecture, metrics, and lessons learned.
+9. An ATT&CK coverage matrix (Navigator layer JSON plus a markdown table).
+10. A README write-up with architecture, metrics, and lessons learned.
 
 ## Milestones
 
@@ -224,11 +222,6 @@ One session is about 2-3 hours. Total: 12-17 sessions.
 - [x] Add `status: experimental | test | stable` to rules and a promotion script. A rule needs passing gates plus N clean shadow-runs to be promoted.
 - [x] Add a scheduled workflow that replays all rules nightly and opens an issue on drift or failure.
 - [x] Write a short runbook: how to ship, how to roll back (revert and rebuild), how to retire a rule. See [RUNBOOK.md](RUNBOOK.md) and [CD and rule lifecycle](#cd-and-rule-lifecycle).
-
-### M8: AI review step (1-2 sessions, after project 03 has a working reviewer)
-- [ ] Add a CI job that installs the reviewer from a pinned git ref and runs it on changed rules.
-- [ ] Post one structured PR comment. Convert the reviewer's suggested test events into test cases and run them. Verified findings fail the job. Opinion findings stay advisory.
-- [ ] Skip the job for fork PRs (no secrets). If the API is down or over budget, the AI step fails open and gates 1-6 still apply.
 
 ### M9: ATT&CK coverage matrix (1 session)
 - [x] Parse `attack.tXXXX` tags and generate a Navigator layer file (see [ATT&CK Navigator](https://github.com/mitre-attack/attack-navigator)) plus a markdown table.
@@ -297,6 +290,15 @@ Elastic output is Lucene query strings only. Lucene is the backend's default for
 
 The SPL and Lucene queries are not run against Splunk or Elastic. The golden-file tests in `tests/test_build.py` catch output changes for every backend, not correctness. Only the DuckDB SQL is executed by the unit and replay tests.
 
+### Linux rules
+
+A rule with `logsource: {category: process_creation, product: linux}` is supported; no rule in `rules/` is one yet. Its synthetic test events use the `linux_process_creation` schema in `dac.events`: `Image`, `CommandLine`, `ParentImage`, `ParentCommandLine`, `User` and `CurrentDirectory`. Other Linux log sources fail to build.
+
+- Linux rules are unit-tested only: their `tests/cases/` events run through the DuckDB SQL, and their `tests/replay.yml` entry must be `unit_tested_only`. They are never replayed, because there is no pinned Linux recording.
+- `scripts/fp_report.py` reports them as "not measured" on both baselines, because both are Windows data, and `scripts/fp_gate.py` skips them.
+- The DuckDB SQL uses `dac.pipelines.linux_pipeline()`: Sigma field names on table `events`, with no Channel or EventID condition.
+- The Splunk and Elastic Windows pipelines leave a Linux rule unchanged, so its SPL and Lucene keep Sigma field names with no source scoping.
+
 To change the golden files on purpose (after editing a rule, a pipeline or a backend version):
 
 ```bash
@@ -307,7 +309,7 @@ python -m pytest -q
 
 ## CI
 
-[`.github/workflows/ci.yml`](../.github/workflows/ci.yml) runs on every push and pull request, on Python 3.12 with the [hash-pinned lock](#hash-pinned-dependencies) and the project installed as in [Run it](#run-it). Any failing step fails the run. Project 02 is not built.
+[`.github/workflows/ci.yml`](../.github/workflows/ci.yml) runs on every push and pull request, on Python 3.12 with the [hash-pinned lock](#hash-pinned-dependencies) and the project installed as in [Run it](#run-it). Any failing step fails the run. Project 02 has its own job, `Project 02 pipeline tests`, which installs project 02's lock and project 01, runs project 02's tests and is not a required check.
 
 Job `Rules, build and tests`:
 
@@ -346,6 +348,23 @@ Two validators load MITRE data, which by default is downloaded from the latest r
 - `attacktag` runs against the ATT&CK 20.1 bundle pinned in `tests/attack_stix.yml`, in `tests/test_coverage.py::test_pysigma_attack_tag_validator_accepts_every_rule`, so a new ATT&CK release cannot change the result. It rejected `attack.defense-evasion` and `attack.t1070.001` before the rules were retagged for ATT&CK 20.1.
 - `d3_fendtag` downloads MITRE D3FEND only for a rule with a `d3fend.*` tag. No rule has one, and the test makes that download fail rather than fetch unpinned data.
 
+### Operational metadata
+
+A rule may carry an optional top-level `operational` key with its run schedule and expected alert volume, because Sigma has no standard field for either. pySigma keeps the key in `SigmaRule.custom_attributes`, the backends ignore it, and all 32 validators accept it. `dac.operational.validate_operational` checks it in `tests/test_rule_cases.py::test_rule_operational_metadata`:
+
+```yaml
+operational:
+  schedule:
+    interval_minutes: 15        # whole number above 0
+    lookback_minutes: 20        # at least interval_minutes
+  expected_volume:
+    alerts_per_day_min: 0       # whole number, 0 or more
+    alerts_per_day_max: 5       # at least alerts_per_day_min
+    basis: Where these numbers come from.
+```
+
+Both sections and all five keys are required when the key is present, and unknown keys fail. No rule has the key yet.
+
 ### False-positive gate
 
 `scripts/fp_gate.py` measures every rule on both benign baselines with `scripts/fp_report.py` (default seed and fleet, nothing written) and fails when, for any rule and baseline:
@@ -365,7 +384,7 @@ The gate was shown failing: replacing the tuned whoami rule with its pre-tuning 
 
 ### Dependabot
 
-`.github/dependabot.yml` opens weekly update pull requests for project 01's pip dependencies and for the actions in `.github/workflows/` (github-actions). For pip, Dependabot bumps the pin in `requirements.in` and regenerates the lock `requirements.txt` with pip-compile, keeping its `--generate-hashes`, `--allow-unsafe` and `--strip-extras` options (see [Hash-pinned dependencies](#hash-pinned-dependencies)). Dependabot updates a SHA-pinned action's SHA and the release tag in its comment together, so the pins stay current. It does not update the gitleaks version in `.github/scripts/install-gitleaks.sh`. Each update pull request runs CI, so the golden-file, replay, false-positive, lock and audit gates decide whether it can merge. Project 02's requirements are not included: CI does not install or test project 02, so an update pull request for it would pass CI without any of its tests running. It should be added when CI builds project 02.
+`.github/dependabot.yml` opens weekly update pull requests for project 01's pip dependencies and for the actions in `.github/workflows/` (github-actions). For pip, Dependabot bumps the pin in `requirements.in` and regenerates the lock `requirements.txt` with pip-compile, keeping its `--generate-hashes`, `--allow-unsafe` and `--strip-extras` options (see [Hash-pinned dependencies](#hash-pinned-dependencies)). Dependabot updates a SHA-pinned action's SHA and the release tag in its comment together, so the pins stay current. It does not update the gitleaks version in `.github/scripts/install-gitleaks.sh`. Each update pull request runs CI, so the golden-file, replay, false-positive, lock and audit gates decide whether it can merge. Project 02's pip dependencies are included too; CI's `Project 02 pipeline tests` job tests its update pull requests, and the pins it shares with project 01 must match (project 02's `tests/test_requirements_lock.py`).
 
 ### Hash-pinned dependencies
 
@@ -408,7 +427,7 @@ A ruleset protects `main`: every change needs a pull request (0 approvals), bran
 - `Secret scan`
 - `Release bundle`
 
-A pull request shows five checks: the four above and `Publish release`, which is always skipped on pull requests and is not required, because it never runs on one. `Release bundle` was added to the required checks after M7, so a pull request whose bundle fails to build cannot merge. `tests/test_workflows.py` fails if a job is renamed.
+A pull request shows six checks: the four above, `Publish release` and `Project 02 pipeline tests`. Neither of the last two is required: `Publish release` never runs on a pull request (it is always skipped there), and project 01's release does not depend on project 02. `Release bundle` was added to the required checks after M7, so a pull request whose bundle fails to build cannot merge. `tests/test_workflows.py` fails if a job is renamed.
 
 ### Run the checks locally
 

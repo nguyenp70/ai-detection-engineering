@@ -1,0 +1,79 @@
+[
+  {
+    "name": "template",
+    "passed": true,
+    "detail": "metadata, notes and all pySigma validators pass",
+    "command": null,
+    "returncode": null
+  },
+  {
+    "name": "compile",
+    "passed": true,
+    "detail": "parses and converts for duckdb, splunk and elastic",
+    "command": null,
+    "returncode": null
+  },
+  {
+    "name": "unit",
+    "passed": true,
+    "detail": "matches all 3 match cases and none of 5 no_match cases",
+    "command": null,
+    "returncode": null
+  },
+  {
+    "name": "rulebook",
+    "passed": true,
+    "detail": "follows every applicable rulebook entry",
+    "command": null,
+    "returncode": null
+  },
+  {
+    "name": "replay",
+    "passed": true,
+    "detail": "the attack/benign split agrees with tests/replay.yml",
+    "command": "python scripts/fp_report.py",
+    "returncode": 0
+  },
+  {
+    "name": "fp_baseline_a",
+    "passed": true,
+    "detail": "0 hits",
+    "command": null,
+    "returncode": null
+  },
+  {
+    "name": "fp_baseline_b",
+    "passed": true,
+    "detail": "0 hits",
+    "command": null,
+    "returncode": null
+  },
+  {
+    "name": "golden_build",
+    "passed": true,
+    "detail": "python -m dac build output equals tests/golden",
+    "command": "python -m dac build",
+    "returncode": 0
+  },
+  {
+    "name": "coverage",
+    "passed": true,
+    "detail": "reports/attack_coverage.md and the layer regenerated",
+    "command": "python -m dac coverage",
+    "returncode": 0
+  },
+  {
+    "name": "fp_gate",
+    "passed": true,
+    "detail": "no rule over its budget or above its base-ref hits",
+    "command": "python scripts/fp_gate.py --base-ref main",
+    "returncode": 0
+  },
+  {
+    "name": "project01_suite",
+    "passed": true,
+    "detail": "718 tests: 0 failed, 0 errors, 0 skipped",
+    "command": "python -m pytest -q -rs -p no:cacheprovider --junitxml=<run>/04-validate/attempt-1/pytest.xml",
+    "returncode": 0
+  }
+]

@@ -1,0 +1,19 @@
+{
+  "fp_notes": [
+    "Per-user installers can run a setup DLL from AppData; review and exclude them by path when seen."
+  ],
+  "references": [
+    "https://attack.mitre.org/techniques/T1218/011/"
+  ],
+  "rule_stem": "proc_creation_rundll32_user_writable_dll",
+  "rulebook": [
+    {
+      "applicable": false,
+      "how": null,
+      "id": "RB-001",
+      "narrowed": false,
+      "reason": "Not relevant: the rule needs rundll32 by image or original file name, so Microsoft.exe with OriginalFileName Microsoft.exe can never match. Its suppress events are still tested as no_match cases.",
+      "risk": "high"
+    }
+  ]
+}
