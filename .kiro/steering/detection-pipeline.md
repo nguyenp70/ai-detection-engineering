@@ -15,8 +15,8 @@ The pipeline is four Kiro workflows, one per agent, each with its own recipe in
 | Order | Recipe | Agent and model | Writes |
 |---|---|---|---|
 | 1 | `dac-spec` | `dac-spec`, `claude-haiku-5.5` | `01-spec/` |
-| 2 | `dac-overlap` | `dac-overlap`, `claude-sonnet-5.6` | `02-overlap/` |
-| 3 | `dac-author` | `dac-author`, `claude-sonnet-5.6` | `03-author/` |
+| 2 | `dac-overlap` | `dac-overlap`, `claude-sonnet-5.5` | `02-overlap/` |
+| 3 | `dac-author` | `dac-author`, `claude-sonnet-5.5` | `03-author/` |
 | 4 | `dac-validate` | `dac-validate`, `claude-opus-5.5` | `04-validate/`, then project 01 through `translator apply` |
 
 Each recipe takes one input, `run_dir`, the run folder that holds every artifact. The next

@@ -3,12 +3,12 @@ from __future__ import annotations
 
 AGENTS = ("dac-spec", "dac-overlap", "dac-author", "dac-validate")
 
-# Latest model of each family on https://kiro.dev/docs/models/available-models/ when pinned
-# (decision D1 in the plan). claude-sonnet-5.6 is Experimental there; claude-sonnet-5.5 is the
-# latest Active Sonnet if a GA model is preferred.
+# Models from https://kiro.dev/docs/models/available-models/ (see docs/llm-setup.md). Haiku and
+# Opus are the latest of their family. Sonnet is claude-sonnet-5.5, the latest generally available
+# (Active) Sonnet, chosen over claude-sonnet-5.6, which is Experimental and a Kiro Excluded Model.
 MODEL_PINS = {
     "dac-spec": "claude-haiku-5.5",
-    "dac-overlap": "claude-sonnet-5.6",
-    "dac-author": "claude-sonnet-5.6",
+    "dac-overlap": "claude-sonnet-5.5",
+    "dac-author": "claude-sonnet-5.5",
     "dac-validate": "claude-opus-5.5",
 }
