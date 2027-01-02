@@ -12,8 +12,16 @@ import yaml
 from conftest import FIXED_NOW, needs_bundle, read_json, write_json
 from translator.dryrun import WINDOWS_EXAMPLE, author_example, example_file, start_example_run
 from translator.rulebook import FILTER_PREFIX
-from translator.runs import CANDIDATE_FILE, NOTES_FILE, SCAFFOLD_FILE, load_run
-from translator.template import check_candidate, existing_rules, load_template, scaffold, technique_url
+from translator.paths import RULEBOOK_FILE
+from translator.runs import (
+    CANDIDATE_FILE,
+    NOTES_FILE,
+    RULEBOOK_SNAPSHOT_FILE,
+    SCAFFOLD_FILE,
+    TEMPLATE_SNAPSHOT_FILE,
+    load_run,
+)
+from translator.template import TEMPLATE_FILE, check_candidate, existing_rules, load_template, scaffold, technique_url
 from translator.validators import validation_issues
 
 RUNDLL32_URL = "https://attack.mitre.org/techniques/T1218/011/"
@@ -78,9 +86,21 @@ def test_scaffold_writes_the_code_owned_blocks(scaffolded: Path) -> None:
     }
     notes = read_json(scaffolded / NOTES_FILE)
     assert [(entry["id"], entry["risk"], entry["applicable"]) for entry in notes["rulebook"]] == [("RB-001", "high", True)]
-    assert SCAFFOLD_FILE in load_run(scaffolded).frozen
+    assert {SCAFFOLD_FILE, TEMPLATE_SNAPSHOT_FILE, RULEBOOK_SNAPSHOT_FILE} <= set(load_run(scaffolded).frozen)
+    assert (scaffolded / TEMPLATE_SNAPSHOT_FILE).read_bytes() == TEMPLATE_FILE.read_bytes()
+    assert (scaffolded / RULEBOOK_SNAPSHOT_FILE).read_bytes() == RULEBOOK_FILE.read_bytes()
     with pytest.raises(FileExistsError):
         scaffold(scaffolded)
+
+
+@needs_bundle
+def test_the_checks_use_the_runs_frozen_rulebook_copy(authored: Path) -> None:
+    copy = authored / RULEBOOK_SNAPSHOT_FILE
+    copy.write_text(copy.read_text(encoding="utf-8").replace("RB-001", "RB-002"), encoding="utf-8")
+    problems = check_candidate(authored)
+    assert f"{RULEBOOK_SNAPSHOT_FILE}: changed after it was frozen by an earlier stage" in problems
+    copy.unlink()
+    assert f"{RULEBOOK_SNAPSHOT_FILE}: missing; run `python -m translator scaffold`" in check_candidate(authored)
 
 
 @needs_bundle

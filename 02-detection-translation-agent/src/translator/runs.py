@@ -36,6 +36,10 @@ EVENT_HITS_FILE = "02-overlap/event_hits.json"
 SCAFFOLD_FILE = "03-author/scaffold.yml"
 CANDIDATE_FILE = "03-author/candidate.yml"
 NOTES_FILE = "03-author/notes.json"
+# Copies of rulebook.md and templates/sigma_rule.md taken at scaffold time and frozen, so every
+# later check of this run uses the rules the author started from.
+RULEBOOK_SNAPSHOT_FILE = "03-author/rulebook.md"
+TEMPLATE_SNAPSHOT_FILE = "03-author/sigma_rule.md"
 VALIDATE_CANDIDATE_FILE = "04-validate/candidate.yml"
 ADDED_EVENTS_FILE = "04-validate/added_events.yml"
 FP_REASONS_FILE = "04-validate/fp_reasons.json"

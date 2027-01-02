@@ -9,7 +9,9 @@
     "02-overlap/shortlist.json": "4f4ebc8503d97d68aada64afb80ad84a3e850192db3590f513454849fc75e437",
     "03-author/candidate.yml": "3850c57234fe7d9d2d6ae3f98bcc6e2f6cd199dd31708e99cef0df14725edbba",
     "03-author/notes.json": "09f8df85f2dfa90174a62d505e59bbc6f881b384a31b6f4f54ac860ccd059bf1",
-    "03-author/scaffold.yml": "b080e94683ea5c206b8599f9b1455f6c4b3b45cf59593f89df04a466019ffc61"
+    "03-author/rulebook.md": "edda3c34cd478f4624b8f48a7a5e09ecd0f7927c7b88cd6c009c90fe10a7c527",
+    "03-author/scaffold.yml": "b080e94683ea5c206b8599f9b1455f6c4b3b45cf59593f89df04a466019ffc61",
+    "03-author/sigma_rule.md": "81d9ab17f002786db513c34b774cb300a2d65648024295b06efd11bf2973a218"
   },
   "request_file": "request.md",
   "run_id": "20261231-120000-rundll32-user-writable",

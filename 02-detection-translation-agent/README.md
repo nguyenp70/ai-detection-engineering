@@ -19,7 +19,7 @@ Output is Sigma only. Project 01 builds the DuckDB SQL, Splunk SPL and Elastic L
 |---|---|---|---|---|---|
 | 1 Spec | `dac-spec` | `dac-spec` | `claude-haiku-5.5` | `request.md`, optional `source_rule.txt` | `01-spec/spec.json`, `01-spec/attack_check.json` |
 | 2 Overlap | `dac-overlap` | `dac-overlap` | `claude-sonnet-5.6` | `01-spec/`, project 01's rules | `02-overlap/shortlist.json`, `event_hits.json`, `overlap.json`, `decision.json` |
-| 3 Author | `dac-author` | `dac-author` | `claude-sonnet-5.6` | `01-spec/`, `02-overlap/decision.json`, template, rulebook | `03-author/scaffold.yml`, `candidate.yml`, `notes.json` |
+| 3 Author | `dac-author` | `dac-author` | `claude-sonnet-5.6` | `01-spec/`, `02-overlap/decision.json`, template, rulebook | `03-author/scaffold.yml`, `candidate.yml`, `notes.json`, frozen copies `sigma_rule.md` and `rulebook.md` |
 | 4 Validator | `dac-validate` | `dac-validate` | `claude-opus-5.5` | `01-spec/` to `03-author/` | `04-validate/` (candidate, added events, reasons, attempts, status, report), then project 01 files |
 
 Recipes are in `../.kiro/workflows/dac-<agent>.workflow.json` and custom agents in `../.kiro/agents/dac-<agent>.json`. Each recipe splits its agent's job into steps (for example agent 3: gate, metadata, logic, rulebook, notes, self-check). Each agent has three instruction files in `agents/<role>/`: `ROLE.md` (the job), `OUTPUT.md` (the artifacts, with examples) and `GUARDRAILS.md` (what it must not do). Model choice and lifecycle status: [docs/llm-setup.md](../docs/llm-setup.md).
@@ -67,6 +67,7 @@ The harness gates are `template`, `compile`, `unit`, `rulebook`, `replay`, `fp_b
 - **No Linux dataset yet.** At the pinned OTRF commit only two Linux host recordings exist, and using them needs a new loader and hand-counted labels. They should be added with the first Linux rule that targets them.
 - **Replay proposals need a hand count.** When a rule hits attack events, its proposed `tests/replay.yml` entry is marked "hand-count before merging" in the report, because project 01 never copies expected counts from rule output. Otherwise the rule is proposed as `unit_tested_only` with a reason.
 - **Rulebook entries are tests.** Each entry's `suppress_events` become `no_match` cases; a high-risk entry must be narrowed and flagged, and its `still_alert_events` become `match` cases.
+- **Each run keeps its own rulebook.** `scaffold` copies `rulebook.md` and the master template into the run folder and freezes them. Later checks and the harness read those copies, so an edit to the live files during a run, by an agent or by hand, applies from the next run on. The agents may write only under `runs/`.
 
 ## How to run it
 
@@ -90,7 +91,7 @@ python -m translator dry-run # every code gate on the synthetic example, no agen
 
 ## Limits
 
-- The four workflows have not been run in Kiro yet. Only the code tools, schemas and recipe and agent files are tested, offline.
+- The four workflows have not been run in Kiro yet. Only the code tools, schemas and recipe and agent files are tested, offline. Kiro's `validate_workflow` has not checked the recipes, and no custom agent has been loaded in Kiro; the tool, capability and input values follow the Kiro docs but are unconfirmed until the smoke test (M7).
 - Sonnet 5.6 is an Experimental model in Kiro.
 - Replay hit counts proposed for a new rule need a human hand count before merging.
 - Linux rules get no replay or false-positive measurement.
@@ -104,7 +105,7 @@ python -m translator dry-run # every code gate on the synthetic example, no agen
 - [x] M3: validation harness, apply and report
 - [x] M4: instruction files, custom agents, workflow recipes and steering (written and lint-tested, not launched)
 - [x] M5: offline dry run and the committed example run
-- [x] M6: CI job `Project 02 pipeline tests`
+- [ ] M6: CI job `Project 02 pipeline tests` (added and lint-tested; tick after its first green GitHub Actions run)
 - [ ] M7: post-merge smoke test in Kiro
 - [ ] M8: first pipeline-authored rule merged into project 01
 - [ ] M9: write-up with measured results

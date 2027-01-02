@@ -30,10 +30,7 @@
       {
         "capability": "shell",
         "match": [
-          "git push*",
-          "git commit*",
-          "git reset*",
-          "git checkout*",
+          "git *",
           "curl *",
           "wget *",
           "rm -rf*"
@@ -54,6 +51,16 @@
           ".github/**",
           ".kiro/**",
           "01-detection-as-code/**"
+        ],
+        "effect": "deny"
+      },
+      {
+        "capability": "fs_write",
+        "match": [
+          "02-detection-translation-agent/**"
+        ],
+        "exclude": [
+          "02-detection-translation-agent/runs/**"
         ],
         "effect": "deny"
       }

@@ -21,8 +21,9 @@ the harness passes, `translator apply` writes the rule into project 01, and you 
 * `RUN_DIR/03-author/candidate.yml` and `notes.json`: agent 3's frozen rule and notes.
 * `RUN_DIR/04-validate/attempt-<n>/gates.json`: each harness attempt's gate results, with
   logs beside it.
-* `02-detection-translation-agent/rulebook.md` and `templates/sigma_rule.md`: the rules the
-  rule must keep following.
+* `RUN_DIR/03-author/rulebook.md` and `sigma_rule.md`: the run's frozen copies of the rulebook
+  and the master template, taken when agent 3 scaffolded the rule. The harness checks the
+  rule against these copies.
 * `02-detection-translation-agent/agents/validator/OUTPUT.md`: the artifact formats.
 
 ## Outputs

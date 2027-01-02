@@ -2,7 +2,9 @@
 
 ``templates/sigma_rule.md`` holds the template's prose and one YAML block that this module
 reads. ``scaffold`` writes the blocks code owns (id, status, author, date, tags, references,
-logsource, level, operational) and placeholders for the blocks agent 3 owns.
+logsource, level, operational) and placeholders for the blocks agent 3 owns. It also copies
+the template and ``rulebook.md`` into the run (03-author/sigma_rule.md and 03-author/rulebook.md)
+and freezes the copies: every later check of the run reads them, not the live files.
 ``check_candidate`` is the gate for the filled rule, in stages:
 
 * metadata: key order and required keys, no placeholder left, code-owned values equal the
@@ -17,6 +19,7 @@ from __future__ import annotations
 
 import json
 import re
+import shutil
 import tempfile
 import uuid
 from collections.abc import Callable
@@ -35,13 +38,15 @@ from dac.build import convert_duckdb, convert_elastic, convert_splunk
 from dac.operational import OPERATIONAL_KEY, validate_operational
 from translator.checks import check_spec, frozen_problems
 from translator.mdblocks import yaml_blocks
-from translator.paths import DAC_DIR, TEMPLATES_DIR
+from translator.paths import DAC_DIR, RULEBOOK_FILE, TEMPLATES_DIR
 from translator.rulebook import applicable_entries, check_rulebook
 from translator.runs import (
     CANDIDATE_FILE,
     NOTES_FILE,
+    RULEBOOK_SNAPSHOT_FILE,
     SCAFFOLD_FILE,
     SPEC_FILE,
+    TEMPLATE_SNAPSHOT_FILE,
     VALIDATE_CANDIDATE_FILE,
     freeze,
     load_run,
@@ -147,24 +152,33 @@ def scaffold(run_dir: Path, rule_id: str | None = None) -> list[str]:
     """Write 03-author/scaffold.yml, candidate.yml and notes.json from a passing spec.
 
     ``rule_id`` defaults to a fresh uuid4; examples pass a fixed one so they are reproducible.
-    scaffold.yml is frozen, because the candidate's code-owned blocks are checked against it.
+    Also writes the run's copies of the template and the rulebook. scaffold.yml and both copies
+    are frozen: the candidate's code-owned blocks are checked against the scaffold, and its
+    template and rulebook checks read the copies, so no later edit of the live files or of
+    the copies can weaken this run's gates.
     Refuses to overwrite existing files. Returns the written paths relative to the run.
     """
     run_dir = Path(run_dir)
-    existing = [name for name in (SCAFFOLD_FILE, CANDIDATE_FILE, NOTES_FILE) if (run_dir / name).exists()]
+    written = (SCAFFOLD_FILE, CANDIDATE_FILE, NOTES_FILE, TEMPLATE_SNAPSHOT_FILE, RULEBOOK_SNAPSHOT_FILE)
+    existing = [name for name in written if (run_dir / name).exists()]
     if existing:
         raise FileExistsError(f"already scaffolded: {', '.join(existing)} exist")
     problems = check_spec(run_dir)
     if problems:
         raise ValueError("the spec does not pass `check spec`:\n" + "\n".join(problems))
-    template = load_template()
     spec = _load_spec(run_dir)
+    schema = schema_for(spec.logsource.model_dump())
+    # Parse the live files first, so a broken template or rulebook leaves no copy behind.
+    load_template()
+    applicable_entries(schema)
+    shutil.copyfile(TEMPLATE_FILE, run_dir / TEMPLATE_SNAPSHOT_FILE)
+    shutil.copyfile(RULEBOOK_FILE, run_dir / RULEBOOK_SNAPSHOT_FILE)
+    template = load_template(run_dir / TEMPLATE_SNAPSHOT_FILE)
     rule = scaffold_rule(spec, run_date(run_dir), rule_id or str(uuid.uuid4()), template)
     text = dump_rule(rule)
     (run_dir / SCAFFOLD_FILE).write_text(text, encoding="utf-8")
     (run_dir / CANDIDATE_FILE).write_text(text, encoding="utf-8")
     todo = template.placeholder
-    schema = schema_for(spec.logsource.model_dump())
     notes = {
         "rule_stem": f"{todo}: file name stem (agent 3)",
         "rulebook": [
@@ -176,14 +190,14 @@ def scaffold(run_dir: Path, rule_id: str | None = None) -> list[str]:
                 "narrowed": False,
                 "how": None,
             }
-            for entry in applicable_entries(schema)
+            for entry in applicable_entries(schema, run_dir / RULEBOOK_SNAPSHOT_FILE)
         ],
         "fp_notes": [],
         "references": [],
     }
     write_json(run_dir / NOTES_FILE, notes)
-    freeze(run_dir, [SCAFFOLD_FILE])
-    return [SCAFFOLD_FILE, CANDIDATE_FILE, NOTES_FILE]
+    freeze(run_dir, [SCAFFOLD_FILE, TEMPLATE_SNAPSHOT_FILE, RULEBOOK_SNAPSHOT_FILE])
+    return list(written)
 
 
 # --- check_candidate ---------------------------------------------------------------------------
@@ -201,6 +215,8 @@ class Candidate:
     schema: str | None = None
     scaffold: dict[str, Any] | None = None
     created: date | None = None
+    template: TemplateSpec | None = None  # from the run's frozen copy of the template
+    rulebook_file: Path | None = None  # the run's frozen copy of rulebook.md
     problems: list[str] = field(default_factory=list)
 
     @property
@@ -222,7 +238,8 @@ def _read_yaml_mapping(path: Path, label: str) -> tuple[str | None, dict[str, An
 
 
 def load_candidate(run_dir: Path, source: Source = "author") -> Candidate:
-    """Read the candidate of ``source``, notes.json, the spec, the scaffold and the run date."""
+    """Read the candidate of ``source``, notes.json, the spec, the scaffold, the run date and the
+    run's copies of the template and rulebook."""
     run_dir = Path(run_dir)
     label = SOURCES[source]
     candidate = Candidate(label=label)
@@ -245,6 +262,16 @@ def load_candidate(run_dir: Path, source: Source = "author") -> Candidate:
         candidate.created = run_date(run_dir)
     except (OSError, ValueError) as error:
         candidate.problems.append(f"run.json: not valid: {error}")
+    for name in (TEMPLATE_SNAPSHOT_FILE, RULEBOOK_SNAPSHOT_FILE):
+        if not (run_dir / name).is_file():
+            candidate.problems.append(f"{name}: missing; run `python -m translator scaffold`")
+    if (run_dir / TEMPLATE_SNAPSHOT_FILE).is_file():
+        try:
+            candidate.template = load_template(run_dir / TEMPLATE_SNAPSHOT_FILE)
+        except (OSError, ValueError, yaml.YAMLError) as error:
+            candidate.problems.append(f"{TEMPLATE_SNAPSHOT_FILE}: not valid: {error}")
+    if (run_dir / RULEBOOK_SNAPSHOT_FILE).is_file():
+        candidate.rulebook_file = run_dir / RULEBOOK_SNAPSHOT_FILE
     return candidate
 
 
@@ -288,7 +315,7 @@ def _stem_problems(candidate: Candidate, template: TemplateSpec) -> list[str]:
 
 def metadata_problems(candidate: Candidate, template: TemplateSpec | None = None) -> list[str]:
     """Key order, placeholders, code-owned values, run date, new stem and id, operational."""
-    template = template or load_template()
+    template = template or candidate.template or load_template()
     rule, label = candidate.rule, candidate.label
     if rule is None:
         return []
@@ -335,7 +362,7 @@ def _conversion_problems(candidate: Candidate) -> list[str]:
 
 def rule_problems(candidate: Candidate, template: TemplateSpec | None = None) -> list[str]:
     """The rule parses as Sigma, its detection blocks follow the naming, and it converts."""
-    template = template or load_template()
+    template = template or candidate.template or load_template()
     label = candidate.label
     if candidate.rule is None or candidate.text is None:
         return []
@@ -376,7 +403,7 @@ def spec_event_problems(candidate: Candidate) -> list[str]:
 
 def notes_problems(candidate: Candidate, template: TemplateSpec | None = None) -> list[str]:
     """notes.json is filled in; falsepositives and every technique's ATT&CK URL are in the rule."""
-    template = template or load_template()
+    template = template or candidate.template or load_template()
     problems = []
     if candidate.notes is not None:
         if _has_placeholder(candidate.notes.model_dump(), template.placeholder):
@@ -398,11 +425,11 @@ def notes_problems(candidate: Candidate, template: TemplateSpec | None = None) -
 
 
 def candidate_rulebook_problems(candidate: Candidate) -> list[str]:
-    """``check_rulebook`` on the candidate; a rule whose events cannot run is one problem."""
-    if candidate.text is None or candidate.notes is None or candidate.schema is None:
+    """``check_rulebook`` with the run's rulebook copy; a rule whose events cannot run is one problem."""
+    if candidate.text is None or candidate.notes is None or candidate.schema is None or candidate.rulebook_file is None:
         return []
     try:
-        return check_rulebook(candidate.text, candidate.notes, candidate.schema, candidate.label)
+        return check_rulebook(candidate.text, candidate.notes, candidate.schema, candidate.label, candidate.rulebook_file)
     except (SigmaError, ValueError) as error:
         return [f"{candidate.label}: cannot run the rulebook events: {error}"]
 

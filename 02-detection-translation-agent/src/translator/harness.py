@@ -39,8 +39,10 @@ from translator.runs import (
     CANDIDATE_FILE,
     FP_REASONS_FILE,
     NOTES_FILE,
+    RULEBOOK_SNAPSHOT_FILE,
     SPEC_FILE,
     STATUS_FILE,
+    TEMPLATE_SNAPSHOT_FILE,
     VALIDATE_CANDIDATE_FILE,
     freeze,
     load_run,
@@ -79,6 +81,8 @@ GATE_NAMES = (
 )
 # What the temporary repository holds, from `git ls-files` of the real one.
 TRACKED_PATHS = (".github", ".gitignore", DAC_DIR.name)
+# Agent 4 changes none of these: the spec, agent 3's output and the run's template and rulebook copies.
+FROZEN_INPUTS = (SPEC_FILE, CANDIDATE_FILE, NOTES_FILE, TEMPLATE_SNAPSHOT_FILE, RULEBOOK_SNAPSHOT_FILE)
 COMMAND_TIMEOUT_SECONDS = 900
 DETAIL_LINES = 20
 NOT_RUN = "not run: an earlier gate failed"
@@ -141,7 +145,7 @@ def load_added_events(run_dir: Path) -> AddedEvents:
 
 def _frozen_or_raise(run_dir: Path) -> None:
     meta = load_run(run_dir)
-    unfrozen = [name for name in (SPEC_FILE, CANDIDATE_FILE, NOTES_FILE) if name not in meta.frozen]
+    unfrozen = [name for name in FROZEN_INPUTS if name not in meta.frozen]
     if unfrozen:
         raise ValueError(f"not frozen: {', '.join(unfrozen)}; run `python -m translator prepare-validate` first")
     changed = verify_frozen(run_dir)
@@ -155,8 +159,9 @@ def compose_cases(run_dir: Path) -> tuple[list[Scenario], list[Scenario]]:
 
     match = spec attack events + still-alert events of the rulebook entries marked relevant +
     events agent 4 added; no_match = spec benign events + suppress events of every applicable
-    rulebook entry + added no_match events. Agent 4 can only add: the spec and agent 3's notes
-    are checked unchanged first (ValueError otherwise).
+    rulebook entry + added no_match events. The rulebook events come from the run's frozen copy
+    (03-author/rulebook.md), not the live rulebook.md. Agent 4 can only add: the spec, agent 3's
+    notes and the rulebook copy are checked unchanged first (ValueError otherwise).
     """
     _frozen_or_raise(run_dir)
     spec = _load_spec(run_dir)
@@ -168,7 +173,7 @@ def compose_cases(run_dir: Path) -> tuple[list[Scenario], list[Scenario]]:
         problems += event_problems([item.event for item in getattr(added, side)], schema, f"{ADDED_EVENTS_FILE}: {side}")
     if problems:
         raise ValueError("\n".join(problems))
-    extra_match, extra_no_match = rulebook_cases(notes, schema)
+    extra_match, extra_no_match = rulebook_cases(notes, schema, Path(run_dir) / RULEBOOK_SNAPSHOT_FILE)
     match = list(spec.scenarios.attack) + extra_match + [Scenario(description=item.why, event=item.event) for item in added.match]
     no_match = (
         list(spec.scenarios.benign)

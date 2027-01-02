@@ -28,7 +28,8 @@ your notes. The rule must match every attack event of the spec and no benign eve
 * `RUN_DIR/03-author/candidate.yml`: the rule. Start from the scaffold; edit only your blocks.
 * `RUN_DIR/03-author/notes.json`: the file name stem, one decision per rulebook entry, false
   positive notes and references.
-* `RUN_DIR/03-author/scaffold.yml` is written and frozen by code; never edit it.
+* `RUN_DIR/03-author/scaffold.yml`, `sigma_rule.md` and `rulebook.md` are written and frozen by
+  code; never edit them.
 
 ## Commands
 
@@ -50,6 +51,8 @@ Exit code 0 means pass; otherwise each problem is printed on its own line.
 
 * `scaffold` writes `scaffold.yml`, `candidate.yml` and `notes.json`, with one `rulebook`
   decision per entry that applies to the log source. It refuses when they already exist.
+  It also copies the template and the rulebook into `03-author/sigma_rule.md` and
+  `03-author/rulebook.md` and freezes them; every later check of the run reads those copies.
 * `--stage metadata`: key order, no placeholder left in your blocks, code-owned blocks equal to
   the scaffold, the run date, a new stem and id, valid `operational`.
 * `--stage logic`: the rule parses, converts for DuckDB, Splunk and Elastic, and matches exactly

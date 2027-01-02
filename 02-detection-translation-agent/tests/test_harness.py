@@ -18,7 +18,7 @@ from translator.apply import apply_to_project
 from translator.dryrun import LINUX_EXAMPLE, author_example, prepare_example_validation, start_example_run
 from translator.harness import GATE_NAMES, MAX_ATTEMPTS, compose_cases, prepare_validate, run_harness
 from translator.paths import DAC_DIR, REPO_DIR
-from translator.runs import ADDED_EVENTS_FILE, SPEC_FILE, STATUS_FILE, VALIDATE_CANDIDATE_FILE
+from translator.runs import ADDED_EVENTS_FILE, RULEBOOK_SNAPSHOT_FILE, SPEC_FILE, STATUS_FILE, VALIDATE_CANDIDATE_FILE
 
 
 @pytest.fixture
@@ -85,6 +85,15 @@ def test_editing_a_spec_event_fails_without_using_an_attempt(linux_run: Path) ->
     spec["scenarios"]["attack"][0]["event"]["User"] = "mallory"
     write_json(linux_run / SPEC_FILE, spec)
     with pytest.raises(ValueError, match=r"01-spec/spec.json \(spec modified\)"):
+        run_harness(linux_run)
+    assert read_json(linux_run / STATUS_FILE)["attempt"] == 0
+
+
+@needs_bundle
+def test_editing_the_runs_rulebook_copy_fails_without_using_an_attempt(linux_run: Path) -> None:
+    copy = linux_run / RULEBOOK_SNAPSHOT_FILE
+    copy.write_text(copy.read_text(encoding="utf-8") + "\nEdited after the scaffold.\n", encoding="utf-8")
+    with pytest.raises(ValueError, match=f"frozen artifacts changed after an earlier stage: {RULEBOOK_SNAPSHOT_FILE}"):
         run_harness(linux_run)
     assert read_json(linux_run / STATUS_FILE)["attempt"] == 0
 

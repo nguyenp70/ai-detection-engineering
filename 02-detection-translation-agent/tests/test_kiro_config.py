@@ -37,6 +37,9 @@ MAX_LOOP_ITERATIONS = 2
 MAX_RESOURCE_FILES = 32
 MAX_RESOURCE_FILE_CHARS = 50_000
 MAX_RESOURCE_TOTAL_CHARS = 100_000
+# Tool selectors and permission capability names as listed on
+# kiro.dev/docs/custom-agents/configuration-reference (tools: read, write, shell, web, @builtin, *;
+# capability: the list below). Kiro itself confirms them only when it loads the agent.
 ALLOWED_TOOLS = {"read", "write", "shell"}
 CAPABILITIES = (
     "fs_read", "fs_write", "shell", "web_fetch", "web_search", "mcp", "subagent", "skill", "power",
@@ -377,7 +380,11 @@ def test_agent_permission_rules_are_documented(name: str) -> None:
     # The Literal types already restrict capability and effect; this pins the rules that matter.
     rules = load_agent(name).permissions.rules
     denied = {(rule.capability, pattern) for rule in rules if rule.effect == "deny" for pattern in rule.match}
-    assert {("shell", "git push*"), ("shell", "git commit*"), ("fs_write", ".kiro/**"), ("fs_write", "01-detection-as-code/**")} <= denied
+    assert {("shell", "git *"), ("fs_write", ".kiro/**"), ("fs_write", "01-detection-as-code/**")} <= denied
+    assert not any(rule.effect == "allow" and pattern.startswith("git") for rule in rules for pattern in rule.match)
+    # Project 02's code, tests, template and rulebook are read-only for agents; only runs/ is writable.
+    project02 = [rule for rule in rules if rule.effect == "deny" and "02-detection-translation-agent/**" in rule.match]
+    assert [(rule.capability, rule.exclude) for rule in project02] == [("fs_write", ["02-detection-translation-agent/runs/**"])]
 
 
 # --- .gitignore -------------------------------------------------------------------------------

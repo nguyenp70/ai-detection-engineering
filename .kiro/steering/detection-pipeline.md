@@ -66,6 +66,9 @@ In the commands below, `translator` stands for
 1. Run `validate_workflow` on each recipe: `.kiro/workflows/dac-spec.workflow.json`,
    `dac-overlap.workflow.json`, `dac-author.workflow.json` and `dac-validate.workflow.json`.
    Report every error and warning. `validate_workflow` does not check custom agent names.
+   Also confirm that Kiro loads each custom agent in `.kiro/agents/` (`dac-spec`, `dac-overlap`,
+   `dac-author`, `dac-validate`) without an error, since no offline test can check its tool
+   and permission values.
 2. Run the chain once on the example request:
    `translator init-run --request "Alert when rundll32 loads a DLL from a user-writable folder" --slug smoke-rundll32`,
    then steps 4 to 10 above.

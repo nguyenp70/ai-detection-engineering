@@ -26,11 +26,10 @@ PINNED_USES = re.compile(r"^\s*(- )?uses: [\w.-]+/[\w./-]+@[0-9a-f]{40} # v\d")
 REQUIRED_CHECKS = {"Rules, build and tests", "Dependency audit", "Secret scan", "Release bundle"}
 CI_JOB_NAMES = REQUIRED_CHECKS | {"Publish release", "Project 02 pipeline tests"}
 PROJECT_02_JOB = "pipeline"
-# Editable installs of a project after its lock: project 01 itself, or project 01 and 02 in 02's job.
-PROJECT_INSTALL_SUFFIXES = (
-    "--no-deps --no-build-isolation -e .",
-    "--no-deps --no-build-isolation -e ../01-detection-as-code",
-)
+# Editable installs of a project after its lock: each job installs its own project, and only
+# project 02's job also installs project 01 (decision D6).
+PROJECT_INSTALL_SUFFIX = "--no-deps --no-build-isolation -e ."
+PROJECT_01_FROM_02_SUFFIX = "--no-deps --no-build-isolation -e ../01-detection-as-code"
 WRITE = "write"
 
 
@@ -77,18 +76,21 @@ def test_checkouts_do_not_keep_credentials(name: str) -> None:
     assert all(step["with"]["persist-credentials"] is False for step in steps)
 
 
-def install_commands(name: str) -> list[str]:
-    return [line.strip() for job in load(name)["jobs"].values() for step in job.get("steps", [])
+def install_commands(name: str) -> list[tuple[str, str]]:
+    """(job id, command) for every `pip install` line of the workflow."""
+    return [(job_id, line.strip()) for job_id, job in load(name)["jobs"].items() for step in job.get("steps", [])
             for line in step.get("run", "").splitlines() if "pip install" in line]
 
 
 @pytest.mark.parametrize("name", ("ci.yml", "nightly.yml"))
 def test_requirements_are_installed_with_hash_checking(name: str) -> None:
     commands = install_commands(name)
-    locked = [command for command in commands if "-r requirements.txt" in command]
+    locked = [command for _, command in commands if "-r requirements.txt" in command]
     assert locked and all("--require-hashes" in command for command in locked)
-    project = [command for command in commands if command not in locked]
-    assert all(command.endswith(PROJECT_INSTALL_SUFFIXES) for command in project)
+    project = [(job_id, command) for job_id, command in commands if "-r requirements.txt" not in command]
+    for job_id, command in project:
+        allowed = (PROJECT_INSTALL_SUFFIX, PROJECT_01_FROM_02_SUFFIX) if job_id == PROJECT_02_JOB else (PROJECT_INSTALL_SUFFIX,)
+        assert command.endswith(allowed), (job_id, command)
 
 
 def test_ci_secret_scan_uses_the_verified_gitleaks_release() -> None:
